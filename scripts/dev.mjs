@@ -16,6 +16,8 @@ const serverDir = path.join(root, 'server')
 const viteBin = path.join(root, 'node_modules', 'vite', 'bin', 'vite.js')
 const port = process.env.PORT ?? '8080'
 const healthUrl = `http://127.0.0.1:${port}/api/health`
+// SQLite 落库位置固定在项目根的 data/ 下，不跟着 cwd 漂（server/ 里跑 go run 时 cwd 是 server）
+const dbPath = process.env.AIVIDEOJ_DB ?? path.join(root, 'data', 'aivideoj.db')
 
 const children = []
 let shuttingDown = false
@@ -28,7 +30,7 @@ function run(command, args, options = {}) {
     stdio: 'inherit',
     // POSIX 下单独开进程组：go run 的子进程不随父进程退出，必须整组杀
     detached: process.platform !== 'win32',
-    env: { ...process.env, PORT: port },
+    env: { ...process.env, PORT: port, AIVIDEOJ_DB: dbPath },
     ...options,
   })
   children.push(child)

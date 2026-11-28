@@ -24,6 +24,12 @@ server/aivideoj.exe
 .env.*
 !.env.example
 
+# 本地数据（SQLite 与项目产物）
+data/
+*.db
+*.db-wal
+*.db-shm
+
 # 编辑器 / 系统
 .vscode/*
 !.vscode/extensions.json

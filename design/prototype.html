@@ -1,0 +1,988 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AIVideoJ · 工作台设计原型</title>
+<style>
+  :root{
+    --bg:#0a0a0d; --surface:#121216; --surface2:#17171d; --surface3:#1e1e26;
+    --line:#26262f; --line2:#33333f;
+    --text:#ececf2; --muted:#8e8e9c; --dim:#5d5d6c;
+    --accent:#8b5cf6; --accent-soft:rgba(139,92,246,.14);
+    --cyan:#22d3ee; --green:#34d399; --amber:#fbbf24; --red:#fb7185;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{
+    background:var(--bg); color:var(--text); font-size:13px; line-height:1.55;
+    font-family:"Inter","SF Pro SC","PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+    -webkit-font-smoothing:antialiased;
+  }
+  button,input,textarea,select{font:inherit;color:inherit}
+  button{background:none;border:0;cursor:pointer}
+  ::-webkit-scrollbar{width:9px;height:9px}
+  ::-webkit-scrollbar-thumb{background:#2a2a33;border-radius:8px;border:2px solid var(--bg)}
+  ::-webkit-scrollbar-track{background:transparent}
+
+  .mono{font-family:"JetBrains Mono","Cascadia Code",Consolas,monospace;font-variant-ligatures:none}
+
+  /* ---------- 顶栏 ---------- */
+  .topbar{
+    height:52px; display:flex; align-items:center; gap:16px; padding:0 18px;
+    border-bottom:1px solid var(--line); background:rgba(10,10,13,.9);
+    position:sticky; top:0; z-index:40; backdrop-filter:blur(12px);
+  }
+  .logo{display:flex;align-items:center;gap:9px;cursor:pointer}
+  .logo-mark{
+    width:26px;height:26px;border-radius:8px;display:grid;place-items:center;
+    background:linear-gradient(135deg,#8b5cf6,#22d3ee); color:#0a0a0d;
+    font-size:10px;font-weight:800;letter-spacing:-.5px;
+  }
+  .logo-name{font-size:13px;font-weight:650;letter-spacing:.2px}
+  .crumbs{display:flex;align-items:center;gap:7px;color:var(--dim);font-size:12.5px}
+  .crumbs b{color:var(--text);font-weight:520}
+  .crumbs span{color:#3d3d48}
+  .top-right{margin-left:auto;display:flex;align-items:center;gap:10px}
+
+  .pill{
+    display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 10px;
+    border-radius:7px;border:1px solid var(--line2);background:var(--surface2);
+    font-size:11.5px;color:var(--muted);white-space:nowrap;
+  }
+  .pill .dot{width:6px;height:6px;border-radius:50%;background:var(--green);box-shadow:0 0 0 3px rgba(52,211,153,.13)}
+  .pill.warn .dot{background:var(--amber);box-shadow:0 0 0 3px rgba(251,191,36,.13)}
+  .pill.warn{color:#fcd34d;border-color:rgba(251,191,36,.3);background:rgba(251,191,36,.07)}
+
+  .btn{
+    display:inline-flex;align-items:center;justify-content:center;gap:6px;
+    height:30px;padding:0 12px;border-radius:7px;border:1px solid var(--line2);
+    background:var(--surface2);color:var(--text);font-size:12.5px;
+    transition:.15s;white-space:nowrap;
+  }
+  .btn:hover{background:var(--surface3);border-color:#41414f}
+  .btn-primary{
+    background:linear-gradient(180deg,#9466ff,#7c4dff);border-color:#7c4dff;color:#fff;font-weight:550;
+    box-shadow:0 1px 0 rgba(255,255,255,.16) inset;
+  }
+  .btn-primary:hover{background:linear-gradient(180deg,#a077ff,#8a5cff)}
+  .btn-sm{height:26px;padding:0 9px;font-size:11.5px;border-radius:6px}
+  .btn-ghost{background:transparent;border-color:transparent;color:var(--muted)}
+  .btn-ghost:hover{background:var(--surface3);color:var(--text)}
+  .btn:disabled{opacity:.4;cursor:not-allowed}
+
+  /* ---------- 布局 ---------- */
+  .layout{display:flex;min-height:calc(100vh - 52px)}
+  .sidebar{
+    width:196px;flex:0 0 196px;border-right:1px solid var(--line);
+    padding:14px 10px;display:flex;flex-direction:column;gap:2px;
+    position:sticky;top:52px;height:calc(100vh - 52px);
+  }
+  .side-label{font-size:10.5px;text-transform:uppercase;letter-spacing:.9px;color:var(--dim);padding:10px 10px 6px}
+  .nav-item{
+    display:flex;align-items:center;gap:9px;height:32px;padding:0 10px;border-radius:7px;
+    color:var(--muted);font-size:12.5px;cursor:pointer;transition:.12s;
+  }
+  .nav-item:hover{background:var(--surface2);color:var(--text)}
+  .nav-item.on{background:var(--accent-soft);color:#c4b5fd;font-weight:520}
+  .nav-item .ico{width:15px;height:15px;flex:0 0 15px;opacity:.85}
+  .nav-item .count{margin-left:auto;font-size:10.5px;color:var(--dim);font-variant-numeric:tabular-nums}
+  .nav-item.on .count{color:#a78bfa}
+  .side-foot{margin-top:auto;padding:10px;border-top:1px solid var(--line);color:var(--dim);font-size:11px}
+  .disk-bar{height:3px;border-radius:3px;background:#26262f;margin:7px 0 5px;overflow:hidden}
+  .disk-bar i{display:block;height:100%;width:62%;background:linear-gradient(90deg,#8b5cf6,#22d3ee)}
+
+  .main{flex:1;min-width:0;padding:22px 26px 80px}
+  .page-head{display:flex;align-items:flex-start;gap:14px;margin-bottom:18px}
+  .page-title{font-size:17px;font-weight:620;letter-spacing:.1px}
+  .page-sub{color:var(--muted);font-size:12px;margin-top:3px}
+  .page-head .right{margin-left:auto;display:flex;gap:8px}
+
+  /* ---------- 卡片 ---------- */
+  .panel{background:var(--surface);border:1px solid var(--line);border-radius:11px}
+  .panel-head{display:flex;align-items:center;gap:8px;padding:12px 14px;border-bottom:1px solid var(--line);font-size:12.5px;font-weight:550}
+  .panel-head .sub{font-weight:400;color:var(--dim);font-size:11.5px}
+  .panel-body{padding:14px}
+
+  /* ---------- 项目列表 ---------- */
+  .proj-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(268px,1fr));gap:14px}
+  .proj-card{
+    background:var(--surface);border:1px solid var(--line);border-radius:12px;overflow:hidden;
+    cursor:pointer;transition:.18s;position:relative;
+  }
+  .proj-card:hover{border-color:#3d3d4c;transform:translateY(-1px);box-shadow:0 8px 24px -12px rgba(0,0,0,.9)}
+  .proj-cover{height:132px;position:relative;overflow:hidden}
+  .proj-cover::after{
+    content:"";position:absolute;inset:0;
+    background:linear-gradient(180deg,transparent 40%,rgba(10,10,13,.92));
+  }
+  .cover-meta{
+    position:absolute;left:11px;bottom:9px;right:11px;z-index:2;
+    display:flex;align-items:center;gap:7px;font-size:11px;color:#cfcfd8;
+  }
+  .cover-meta .tag{
+    background:rgba(0,0,0,.55);border:1px solid rgba(255,255,255,.14);
+    padding:1px 7px;border-radius:5px;backdrop-filter:blur(6px);
+  }
+  .proj-body{padding:11px 13px 13px}
+  .proj-name{font-size:13.5px;font-weight:580;display:flex;align-items:center;gap:7px}
+  .proj-desc{color:var(--muted);font-size:11.5px;margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .proj-foot{display:flex;align-items:center;gap:10px;margin-top:10px;padding-top:10px;border-top:1px solid #1f1f26;color:var(--dim);font-size:11px}
+  .proj-foot .sep{width:1px;height:9px;background:#2b2b34}
+  .new-proj{
+    border:1px dashed #31313c;border-radius:12px;display:grid;place-items:center;min-height:212px;
+    color:var(--dim);cursor:pointer;transition:.15s;gap:8px;
+  }
+  .new-proj:hover{border-color:#4b4b5c;color:var(--muted);background:rgba(255,255,255,.012)}
+
+  /* 假缩略图 */
+  .art{background-size:cover;background-position:center;position:relative}
+  .art::before{
+    content:"";position:absolute;inset:0;opacity:.55;mix-blend-mode:overlay;
+    background-image:radial-gradient(circle at 30% 20%,rgba(255,255,255,.28),transparent 42%),
+                     radial-gradient(circle at 75% 80%,rgba(255,255,255,.12),transparent 45%);
+  }
+
+  /* ---------- 镜头网格 ---------- */
+  .shot-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(212px,1fr));gap:12px}
+  .shot{
+    background:var(--surface);border:1px solid var(--line);border-radius:10px;overflow:hidden;
+    cursor:pointer;transition:.15s;position:relative;
+  }
+  .shot:hover{border-color:#3f3f50}
+  .shot-thumb{aspect-ratio:16/9;position:relative;overflow:hidden}
+  .shot-badge{
+    position:absolute;top:8px;left:8px;z-index:2;display:flex;align-items:center;gap:5px;
+    height:20px;padding:0 7px;border-radius:5px;font-size:10.5px;font-weight:550;
+    background:rgba(0,0,0,.6);backdrop-filter:blur(8px);border:1px solid rgba(255,255,255,.12);
+  }
+  .shot-badge.ok{color:#6ee7b7;border-color:rgba(52,211,153,.35);background:rgba(6,32,24,.7)}
+  .shot-badge.run{color:#c4b5fd;border-color:rgba(139,92,246,.4);background:rgba(26,16,48,.75)}
+  .shot-badge.idle{color:#9ca3af}
+  .shot-dur{position:absolute;right:8px;bottom:8px;z-index:2;font-size:10px;color:#d4d4dc;background:rgba(0,0,0,.6);padding:0 5px;border-radius:4px}
+  .shot-info{padding:9px 10px 10px}
+  .shot-name{font-size:12px;font-weight:530;display:flex;justify-content:space-between;gap:6px}
+  .shot-name span{color:var(--dim);font-weight:400;font-size:10.5px}
+  .shot-prompt{color:var(--dim);font-size:10.5px;margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .shot-takes{display:flex;gap:3px;margin-top:8px;align-items:center}
+  .take-dot{width:14px;height:14px;border-radius:4px;border:1px solid #33333f;background:#1c1c24}
+  .take-dot.on{background:linear-gradient(135deg,#8b5cf6,#22d3ee);border-color:transparent}
+
+  /* ---------- 生成面板 ---------- */
+  .composer{display:grid;grid-template-columns:1fr 300px;gap:14px;align-items:start}
+  @media(max-width:1080px){.composer{grid-template-columns:1fr}}
+  .field{margin-bottom:12px}
+  .field:last-child{margin-bottom:0}
+  .label{display:flex;align-items:center;gap:6px;font-size:11.5px;color:var(--muted);margin-bottom:6px}
+  .label .req{color:var(--accent);font-size:13px;line-height:1}
+  textarea,input[type=text],select{
+    width:100%;background:#0e0e12;border:1px solid var(--line2);border-radius:8px;
+    padding:9px 10px;color:var(--text);font-size:12.5px;outline:none;transition:.15s;resize:none;
+  }
+  textarea:focus,input:focus,select:focus{border-color:#5b46a8;background:#111118;box-shadow:0 0 0 3px rgba(139,92,246,.1)}
+  textarea::placeholder{color:#4a4a57}
+  .seg{display:flex;background:#0e0e12;border:1px solid var(--line2);border-radius:7px;padding:2px;gap:2px}
+  .seg button{flex:1;height:24px;border-radius:5px;font-size:11.5px;color:var(--muted);transition:.12s}
+  .seg button.on{background:var(--surface3);color:var(--text);box-shadow:0 1px 2px rgba(0,0,0,.4)}
+  .chip-row{display:flex;flex-wrap:wrap;gap:6px}
+  .chip{
+    display:inline-flex;align-items:center;gap:5px;height:25px;padding:0 9px;border-radius:6px;
+    border:1px solid var(--line2);background:var(--surface2);color:var(--muted);font-size:11.5px;cursor:pointer;transition:.12s;
+  }
+  .chip:hover{border-color:#43435a;color:var(--text)}
+  .chip.on{border-color:rgba(139,92,246,.55);background:var(--accent-soft);color:#c4b5fd}
+
+  .ref-slot{
+    width:52px;height:52px;border-radius:8px;border:1px dashed #3a3a47;display:grid;place-items:center;
+    color:var(--dim);cursor:pointer;
+  }
+  .ref-slot:hover{border-color:#5a5a6e;color:var(--muted)}
+  .ref-thumb{width:52px;height:52px;border-radius:8px;border:1px solid var(--line2);position:relative;overflow:hidden}
+
+  .wf-pick{display:flex;flex-direction:column;gap:6px}
+  .wf-opt{
+    display:flex;align-items:center;gap:9px;padding:8px 10px;border-radius:8px;
+    border:1px solid var(--line);background:var(--surface2);cursor:pointer;transition:.12s;
+  }
+  .wf-opt:hover{border-color:#3f3f50}
+  .wf-opt.on{border-color:rgba(139,92,246,.6);background:rgba(139,92,246,.1)}
+  .wf-ico{width:26px;height:26px;border-radius:7px;display:grid;place-items:center;background:#22222b;flex:0 0 26px}
+  .wf-opt.on .wf-ico{background:rgba(139,92,246,.25)}
+  .wf-opt .t{font-size:12px;font-weight:520}
+  .wf-opt .d{font-size:10.5px;color:var(--dim)}
+
+  /* ---------- 队列抽屉 ---------- */
+  .drawer{
+    position:fixed;top:52px;right:0;bottom:0;width:344px;background:var(--surface);
+    border-left:1px solid var(--line);transform:translateX(100%);transition:transform .22s cubic-bezier(.4,0,.2,1);
+    z-index:50;display:flex;flex-direction:column;
+  }
+  .drawer.open{transform:none;box-shadow:-24px 0 40px -24px #000}
+  .drawer-head{padding:13px 14px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:8px}
+  .drawer-body{flex:1;overflow-y:auto;padding:10px}
+  .qitem{border:1px solid var(--line);border-radius:9px;padding:10px;margin-bottom:8px;background:var(--surface2)}
+  .qitem .top{display:flex;align-items:center;gap:7px;font-size:12px;font-weight:520}
+  .qitem .desc{font-size:10.5px;color:var(--dim);margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .prog{height:4px;border-radius:3px;background:#26262f;margin-top:9px;overflow:hidden}
+  .prog i{display:block;height:100%;width:0;background:linear-gradient(90deg,#8b5cf6,#22d3ee);transition:width .25s}
+  .prog i.done{background:var(--green)}
+  .qmeta{display:flex;justify-content:space-between;font-size:10.5px;color:var(--dim);margin-top:6px}
+
+  /* ---------- 素材 ---------- */
+  .asset-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(148px,1fr));gap:10px}
+  .asset{border:1px solid var(--line);border-radius:9px;overflow:hidden;background:var(--surface);cursor:pointer;transition:.15s}
+  .asset:hover{border-color:#3f3f50}
+  .asset-thumb{aspect-ratio:1;position:relative;display:grid;place-items:center}
+  .asset-thumb .type{position:absolute;top:6px;left:6px;font-size:9.5px;padding:1px 5px;border-radius:4px;background:rgba(0,0,0,.6);border:1px solid rgba(255,255,255,.12);color:#d4d4dc}
+  .asset-name{font-size:11px;padding:6px 8px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#c5c5d0}
+  .dropzone{
+    border:1px dashed #31313c;border-radius:11px;padding:22px;text-align:center;color:var(--dim);
+    margin-bottom:14px;transition:.15s;
+  }
+  .dropzone:hover{border-color:#4b4b5c;background:rgba(255,255,255,.012)}
+
+  /* ---------- 时间线 ---------- */
+  .player{
+    height:378px;background:#000;border-radius:10px;position:relative;overflow:hidden;
+    border:1px solid var(--line);display:grid;place-items:center;
+  }
+  .play-btn{
+    width:52px;height:52px;border-radius:50%;background:rgba(255,255,255,.1);backdrop-filter:blur(10px);
+    border:1px solid rgba(255,255,255,.25);display:grid;place-items:center;cursor:pointer;transition:.15s;
+  }
+  .play-btn:hover{background:rgba(255,255,255,.18);transform:scale(1.04)}
+  .transport{display:flex;align-items:center;gap:12px;padding:10px 4px 0;color:var(--dim);font-size:11px}
+  .transport .tc{color:var(--muted);font-variant-numeric:tabular-nums}
+  .track{display:flex;gap:4px;padding:8px;background:#0e0e12;border:1px solid var(--line);border-radius:9px;min-height:78px;overflow-x:auto}
+  .clip{
+    flex:0 0 auto;height:58px;border-radius:6px;border:1px solid #33333f;position:relative;cursor:grab;
+    display:flex;align-items:flex-end;padding:5px 7px;font-size:10px;color:#e2e2e9;overflow:hidden;
+    transition:.12s;
+  }
+  .clip:hover{border-color:#5a5a6e}
+  .clip.drag{opacity:.4}
+  .clip .idx{position:absolute;top:4px;left:5px;font-size:9px;color:rgba(255,255,255,.75);background:rgba(0,0,0,.45);padding:0 4px;border-radius:3px}
+  .clip .nm{position:relative;z-index:2;text-shadow:0 1px 4px #000;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+  .audio-track{display:flex;align-items:center;gap:9px;padding:8px 10px;background:#0e0e12;border:1px solid var(--line);border-radius:9px;margin-top:8px;color:var(--muted);font-size:11.5px}
+  .wave{flex:1;height:16px;display:flex;align-items:center;gap:1px;opacity:.5}
+  .wave i{flex:1;background:#8b5cf6;border-radius:1px;min-height:1px}
+
+  /* ---------- 详情抽屉 ---------- */
+  .modal-mask{position:fixed;inset:0;background:rgba(5,5,8,.66);backdrop-filter:blur(3px);z-index:60;display:none}
+  .modal-mask.on{display:block}
+  .modal{
+    position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);width:min(860px,92vw);max-height:88vh;
+    background:var(--surface);border:1px solid var(--line2);border-radius:13px;z-index:61;overflow:hidden;
+    display:none;flex-direction:column;box-shadow:0 30px 80px -20px #000;
+  }
+  .modal.on{display:flex}
+  .modal-head{display:flex;align-items:center;gap:10px;padding:13px 16px;border-bottom:1px solid var(--line)}
+  .modal-body{padding:16px;overflow-y:auto}
+  .kv{display:grid;grid-template-columns:64px 1fr;gap:6px 12px;font-size:11.5px}
+  .kv dt{color:var(--dim)}
+  .kv dd{color:#cdcdd8}
+  code.json{
+    display:block;background:#0b0b0f;border:1px solid var(--line);border-radius:8px;padding:10px;
+    font-size:11px;color:#a9b3c9;overflow-x:auto;white-space:pre;line-height:1.6;
+  }
+  .tabs{display:flex;gap:2px;border-bottom:1px solid var(--line);margin-bottom:14px}
+  .tabs button{padding:7px 12px;font-size:12px;color:var(--muted);border-bottom:2px solid transparent;margin-bottom:-1px}
+  .tabs button.on{color:var(--text);border-bottom-color:var(--accent)}
+  .empty{padding:40px;text-align:center;color:var(--dim);font-size:12px}
+  .hint{font-size:11px;color:var(--dim);display:flex;gap:6px;align-items:flex-start;line-height:1.6}
+  .divider{height:1px;background:var(--line);margin:12px 0}
+  .row{display:flex;align-items:center;gap:8px}
+  .stat{display:flex;gap:22px;padding:12px 14px;border-bottom:1px solid var(--line)}
+  .stat div span{display:block;font-size:10.5px;color:var(--dim)}
+  .stat div b{font-size:14px;font-weight:600;font-variant-numeric:tabular-nums}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div class="modal-mask" id="mask" onclick="closeModal()"></div>
+<div class="modal" id="modal"></div>
+
+<script>
+/* =========================================================
+   AIVideoJ 工作台原型 —— 纯静态 mock，用于确认信息架构与交互
+   ========================================================= */
+
+const ART = {
+  fog:   'linear-gradient(140deg,#123 0%,#1b2c3f 35%,#0b111a 100%),radial-gradient(circle at 68% 30%,rgba(34,211,238,.34),transparent 52%)',
+  neon:  'radial-gradient(circle at 30% 70%,rgba(139,92,246,.5),transparent 55%),linear-gradient(160deg,#1a1030,#0a0a12)',
+  sun:   'radial-gradient(circle at 50% 78%,rgba(251,146,60,.55),transparent 58%),linear-gradient(180deg,#2b1a12,#0d0a0e)',
+  jade:  'linear-gradient(150deg,#0f2b26,#123a30 45%,#08120f),radial-gradient(circle at 40% 35%,rgba(52,211,153,.3),transparent 50%)',
+  rose:  'radial-gradient(circle at 35% 40%,rgba(244,114,182,.42),transparent 55%),linear-gradient(200deg,#2a1020,#0d0a10)',
+  steel: 'linear-gradient(165deg,#1c2530,#0e1319),radial-gradient(circle at 72% 62%,rgba(148,163,184,.28),transparent 48%)',
+  amber: 'radial-gradient(circle at 60% 30%,rgba(251,191,36,.38),transparent 50%),linear-gradient(180deg,#211a0c,#0d0c0a)',
+  ice:   'radial-gradient(circle at 45% 55%,rgba(96,165,250,.4),transparent 55%),linear-gradient(180deg,#0c1524,#080a10)',
+}
+const artStyle = k => `background-image:${ART[k] || ART.fog};background-size:cover`;
+
+/* ---------- mock 数据 ---------- */
+const db = {
+  projects: [
+    {
+      id:'p1', name:'雾港 · 赛博短片', desc:'三幕结构的赛博朋克概念短片，最终片长 2 分 14 秒',
+      art:'fog', shots:12, duration:'2:14', updated:'今天 19:42', comfy:true,
+      tags:['16:9','1080p','S01'],
+    },
+    {
+      id:'p2', name:'山海 · 国风概念片', desc:'水墨质感 + 实拍调色，客户提案用',
+      art:'jade', shots:8, duration:'1:06', updated:'昨天 22:10', comfy:true,
+      tags:['16:9','4K','提案'],
+    },
+    {
+      id:'p3', name:'云栖咖啡 15s 广告', desc:'竖版投放素材，产品特写为主',
+      art:'amber', shots:4, duration:'0:15', updated:'11 月 25 日', comfy:false,
+      tags:['9:16','竖版','投放'],
+    },
+  ],
+  shots: {
+    p1: [
+      { id:'s1', no:'01', name:'港口远景', prompt:'雨夜港口，巨大货轮剪影，霓虹倒影在水面，缓慢横移', wf:'I2V 首帧', status:'ok', dur:'5s', takes:3, art:'fog', seed:884211, res:'1920×1080' },
+      { id:'s2', no:'02', name:'街巷推进', prompt:'狭窄巷道，湿滑地面反光，镜头低角度前推，蒸汽从井盖升起', wf:'T2V 基础', status:'ok', dur:'5s', takes:5, art:'neon', seed:120934, res:'1920×1080' },
+      { id:'s3', no:'03', name:'主角侧脸', prompt:'亚洲男性，短发，侧逆光，霓虹在脸上游走，特写，浅景深', wf:'Ref2VA 参考', status:'ok', dur:'4s', takes:2, art:'rose', seed:553102, res:'1920×1080' },
+      { id:'s4', no:'04', name:'天台俯瞰', prompt:'从楼顶俯瞰城市，雨丝，远处全息广告牌闪烁，极缓慢上升', wf:'T2V 基础', status:'run', dur:'6s', takes:0, art:'ice', seed:771045, res:'1920×1080', prog:0.62 },
+      { id:'s5', no:'05', name:'追逐 · 车灯', prompt:'车灯在雨幕中穿过街道，横向跟随，运动模糊，高对比', wf:'T2V 基础', status:'idle', dur:'5s', takes:0, art:'sun', seed:null, res:'1920×1080' },
+      { id:'s6', no:'06', name:'终端屏幕', prompt:'老式 CRT 终端，绿色字符滚动，手指敲击键盘特写', wf:'I2V 首帧', status:'ok', dur:'3s', takes:4, art:'jade', seed:339027, res:'1280×720' },
+    ],
+    p2: [], p3: [],
+  },
+  assets: {
+    p1: [
+      { id:'a1', name:'port_ref_01.png', type:'图片', art:'fog', meta:'1920×1080' },
+      { id:'a2', name:'port_ref_02.png', type:'图片', art:'steel', meta:'1920×1080' },
+      { id:'a3', name:'face_hero.png', type:'图片', art:'rose', meta:'1024×1024' },
+      { id:'a4', name:'s01_take3.mp4', type:'视频', art:'fog', meta:'5.0s · 24fps' },
+      { id:'a5', name:'s02_take5.mp4', type:'视频', art:'neon', meta:'5.0s · 24fps' },
+      { id:'a6', name:'rain_ambience.wav', type:'音频', art:'ice', meta:'0:42' },
+    ],
+    p2: [], p3: [],
+  },
+  workflows: [
+    { id:'w1', name:'T2V 基础 · Wan 2.2', desc:'纯文生视频，5s / 720p，最常用', nodes:14, models:'wan2.2_t2v', used:'2 分钟前', tag:'文生视频' },
+    { id:'w2', name:'I2V 首帧驱动', desc:'首帧图 + 文本，保证构图一致性', nodes:18, models:'wan2.2_i2v + CLIP', used:'1 小时前', tag:'图生视频' },
+    { id:'w3', name:'Ref2VA 参考图', desc:'角色/风格参考，多图参考锁人设', nodes:26, models:'ref2va + IPAdapter', used:'昨天', tag:'参考生视频' },
+    { id:'w4', name:'超分 · 2× 放大', desc:'ESRGAN 放大，用于成片输出', nodes:9, models:'RealESRGAN_x2', used:'3 天前', tag:'后处理' },
+    { id:'w5', name:'补帧 · 24→60', desc:'RIFE 插帧，运动镜头用', nodes:7, models:'rife47', used:'3 天前', tag:'后处理' },
+    { id:'w6', name:'口型同步 · LatentSync', desc:'音频驱动口型，对话镜头', nodes:21, models:'latentsync', used:'上周', tag:'音频驱动' },
+  ],
+  queue: [
+    { id:'q1', title:'镜头 04 · 天台俯瞰', wf:'T2V 基础 · Wan 2.2', prog:0.62, eta:'约 1 分 20 秒', state:'run' },
+    { id:'q2', title:'超分 · 港口远景', wf:'超分 2× 放大', prog:0.15, eta:'排队中', state:'wait' },
+  ],
+};
+
+const state = {
+  view: 'projects',       // projects | project
+  tab: 'shots',           // shots | composer | assets | workflows | export
+  pid: 'p1',
+  queueOpen: false,
+  wf: 'w1',
+  ratio: '16:9',
+  dur: '5',
+  assetFilter: '全部',
+  composing: false,
+};
+
+/* ---------- 图标 ---------- */
+const I = {
+  film:'<path d="M3 4h18v16H3z"/><path d="M7 4v16M17 4v16M3 9h4M17 9h4M3 15h4M17 15h4"/>',
+  grid:'<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
+  spark:'<path d="M12 3v4M12 17v4M3 12h4M17 12h4M6.3 6.3l2.8 2.8M14.9 14.9l2.8 2.8M17.7 6.3l-2.8 2.8M9.1 14.9l-2.8 2.8"/>',
+  layers:'<path d="M12 3l9 5-9 5-9-5 9-5z"/><path d="M3 13l9 5 9-5"/>',
+  folder:'<path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z"/>',
+  cut:'<circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M8 16L18 4M16 16L6 4"/>',
+  queue:'<path d="M4 6h16M4 12h16M4 18h10"/>',
+  plus:'<path d="M12 5v14M5 12h14"/>',
+  play:'<path d="M7 4l13 8-13 8V4z"/>',
+  upload:'<path d="M12 15V4M8 8l4-4 4 4"/><path d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2"/>',
+  chev:'<path d="M9 6l6 6-6 6"/>',
+  check:'<path d="M4 12l5 5L20 6"/>',
+  gear:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9L17 7M7 17l-2.1 2.1"/>',
+  x:'<path d="M6 6l12 12M18 6L6 18"/>',
+  dl:'<path d="M12 4v11M8 11l4 4 4-4"/><path d="M4 19h16"/>',
+};
+const icon = (k, cls='', size=15) =>
+  `<svg class="${cls}" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${I[k]||''}</svg>`;
+
+/* ---------- 渲染 ---------- */
+function badge(s){
+  if(s.status==='ok') return `<span class="shot-badge ok">${icon('check','',11)} 已出片</span>`;
+  if(s.status==='run') return `<span class="shot-badge run"><span style="width:5px;height:5px;border-radius:50%;background:#a78bfa;display:inline-block"></span> ${Math.round(s.prog*100)}%</span>`;
+  return `<span class="shot-badge idle">待生成</span>`;
+}
+
+function takeDots(n, total=5){
+  let h='';
+  for(let i=0;i<total;i++) h += `<i class="take-dot ${i<n?'on':''}"></i>`;
+  return `<div class="shot-takes">${h}<span style="font-size:10px;color:#5d5d6c;margin-left:4px">${n} 条候选</span></div>`;
+}
+
+function renderProjects(){
+  const cards = db.projects.map(p=>`
+    <div class="proj-card" data-act="open" data-id="${p.id}">
+      <div class="proj-cover art" style="${artStyle(p.art)}">
+        <div class="cover-meta">
+          ${p.tags.map(t=>`<span class="tag">${t}</span>`).join('')}
+        </div>
+      </div>
+      <div class="proj-body">
+        <div class="proj-name">${p.name}</div>
+        <div class="proj-desc">${p.desc}</div>
+        <div class="proj-foot">
+          <span>${p.shots} 个镜头</span><i class="sep"></i>
+          <span>${p.duration}</span><i class="sep"></i>
+          <span style="margin-left:auto">${p.updated}</span>
+        </div>
+      </div>
+    </div>`).join('');
+
+  return `
+  <div class="topbar">
+    <div class="logo" data-act="home">
+      <div class="logo-mark">AI</div>
+      <div class="logo-name">AIVideoJ</div>
+    </div>
+    <div class="crumbs"><span>/</span><b>项目</b></div>
+    <div class="top-right">
+      <span class="pill"><i class="dot"></i>ComfyUI 已连接 · 8188</span>
+      <button class="btn" data-act="toggle-queue">${icon('queue')} 任务 <b style="color:#c4b5fd">${db.queue.length}</b></button>
+      <button class="btn btn-primary" data-act="new-project">${icon('plus','',14)} 新建项目</button>
+    </div>
+  </div>
+  <div class="main" style="max-width:1180px">
+    <div class="page-head">
+      <div>
+        <div class="page-title">项目</div>
+        <div class="page-sub">一个项目 = 一组镜头 + 素材 + 一条成片时间线</div>
+      </div>
+      <div class="right">
+        <div class="seg" style="width:150px">
+          <button class="on">最近更新</button><button>名称</button>
+        </div>
+      </div>
+    </div>
+    <div class="proj-grid">
+      ${cards}
+      <div class="new-proj" data-act="new-project">
+        <div style="display:grid;place-items:center;width:34px;height:34px;border-radius:9px;border:1px solid #31313c">${icon('plus','',16)}</div>
+        <div style="font-size:12px">新建项目</div>
+      </div>
+    </div>
+  </div>`;
+}
+
+function renderSidebar(p){
+  const items = [
+    ['shots','镜头', (db.shots[p.id]||[]).length, 'grid'],
+    ['composer','生成', null, 'spark'],
+    ['assets','素材库', db.assets[p.id]?.length || 0, 'folder'],
+    ['workflows','工作流', db.workflows.length, 'layers'],
+    ['export','合成导出', null, 'cut'],
+  ];
+  return `<div class="sidebar">
+    <div class="side-label" style="padding-top:2px">项目内</div>
+    ${items.map(([k,label,cnt,ic])=>`
+      <div class="nav-item ${state.tab===k?'on':''}" data-act="tab" data-tab="${k}">
+        ${icon(ic,'ico')}<span>${label}</span>${cnt!==null?`<span class="count">${cnt}</span>`:''}
+      </div>`).join('')}
+    <div class="side-label">环境</div>
+    <div class="nav-item" data-act="noop">${icon('gear','ico')}<span>ComfyUI 设置</span></div>
+    <div class="side-foot">
+      <div style="display:flex;justify-content:space-between"><span>磁盘 · 项目占用</span><span style="color:#8e8e9c">14.2 GB</span></div>
+      <div class="disk-bar"><i></i></div>
+      <div>模型目录 D:\\ComfyUI\\models</div>
+    </div>
+  </div>`;
+}
+
+function renderShots(p){
+  const shots = db.shots[p.id] || [];
+  if(!shots.length){
+    return `<div class="panel"><div class="empty">
+      这个项目还没有镜头。<br><br>
+      <button class="btn btn-primary" data-act="tab" data-tab="composer">${icon('plus','',14)} 生成第一个镜头</button>
+    </div></div>`;
+  }
+  const head = `<div class="page-head">
+    <div>
+      <div class="page-title">${p.name}</div>
+      <div class="page-sub">${shots.length} 个镜头 · 已出片 ${shots.filter(s=>s.status==='ok').length} 个 · 预计成片 ${p.duration}</div>
+    </div>
+    <div class="right">
+      <button class="btn" data-act="tab" data-tab="export">${icon('cut','',14)} 去合成</button>
+      <button class="btn btn-primary" data-act="tab" data-tab="composer">${icon('plus','',14)} 新镜头</button>
+    </div>
+  </div>`;
+
+  const grid = shots.map(s=>`
+    <div class="shot" data-act="shot" data-id="${s.id}">
+      <div class="shot-thumb art" style="${artStyle(s.art)}">
+        ${badge(s)}
+        <span class="shot-dur">${s.dur}</span>
+      </div>
+      <div class="shot-info">
+        <div class="shot-name"><span style="color:#7c7c8b">SH${s.no}</span> ${s.name}</div>
+        <div class="shot-prompt">${s.prompt}</div>
+        ${takeDots(s.takes)}
+      </div>
+    </div>`).join('');
+
+  return head + `<div class="shot-grid">${grid}</div>
+    <div class="hint" style="margin-top:16px">${icon('spark','',13)} 点镜头卡片查看详情与候选版本；同一镜头的多次生成会沉淀为「候选」，不会互相覆盖。</div>`;
+}
+
+function renderComposer(p){
+  const wfs = db.workflows.slice(0,3);
+  const refs = (db.assets[p.id]||[]).filter(a=>a.type==='图片').slice(0,3);
+  return `
+  <div class="page-head">
+    <div><div class="page-title">生成镜头</div>
+    <div class="page-sub">选工作流 → 填参数 → 提交到 ComfyUI 队列</div></div>
+  </div>
+  <div class="composer">
+    <div class="panel"><div class="panel-body">
+      <div class="field">
+        <div class="label">工作流 <span class="req">*</span></div>
+        <div class="wf-pick">
+          ${wfs.map(w=>`
+            <div class="wf-opt ${state.wf===w.id?'on':''}" data-act="wf" data-id="${w.id}">
+              <div class="wf-ico">${icon(w.tag==='文生视频'?'spark':w.tag==='图生视频'?'film':'layers','',14)}</div>
+              <div style="flex:1;min-width:0">
+                <div class="t">${w.name}</div>
+                <div class="d">${w.desc}</div>
+              </div>
+              ${state.wf===w.id?icon('check','',14):''}
+            </div>`).join('')}
+        </div>
+      </div>
+
+      <div class="field">
+        <div class="label">参考图 <span style="color:#5d5d6c">（可选 · 拖入素材库的图片）</span></div>
+        <div class="row">
+          ${refs.map(r=>`<div class="ref-thumb art" style="${artStyle(r.art)}" title="${r.name}"></div>`).join('')}
+          <div class="ref-slot" data-act="noop">${icon('plus','',14)}</div>
+        </div>
+      </div>
+
+      <div class="field">
+        <div class="label">提示词 <span class="req">*</span></div>
+        <textarea rows="3" placeholder="描述画面内容、镜头运动、光线与质…">雨夜港口，巨大货轮剪影，霓虹倒影在水面，缓慢横移</textarea>
+      </div>
+
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+        <div class="field">
+          <div class="label">比例</div>
+          <div class="seg">
+            ${['16:9','9:16','1:1'].map(r=>`<button class="${state.ratio===r?'on':''}" data-act="ratio" data-v="${r}">${r}</button>`).join('')}
+          </div>
+        </div>
+        <div class="field">
+          <div class="label">时长</div>
+          <div class="seg">
+            ${['3','5','8'].map(d=>`<button class="${state.dur===d?'on':''}" data-act="dur" data-v="${d}">${d}s</button>`).join('')}
+          </div>
+        </div>
+      </div>
+
+      <div class="field">
+        <div class="label">种子</div>
+        <div class="row">
+          <input type="text" class="mono" value="随机" style="flex:1" readonly>
+          <button class="btn btn-sm" data-act="noop">🎲</button>
+        </div>
+      </div>
+
+      <div class="divider"></div>
+      <div style="display:flex;align-items:center;gap:8px">
+        <button class="btn btn-primary" style="height:34px;padding:0 18px" data-act="generate">${icon('spark','',14)} 生成镜头</button>
+        <button class="btn" style="height:34px" data-act="noop">存为预设</button>
+        <span style="margin-left:auto;font-size:11px;color:#5d5d6c">预计 2 分 40 秒</span>
+      </div>
+    </div></div>
+
+    <div>
+      <div class="panel" style="margin-bottom:12px">
+        <div class="panel-head">工作流参数 <span class="sub">（由工作流 JSON 自动生成）</span></div>
+        <div class="panel-body">
+          <div class="kv" style="grid-template-columns:70px 1fr">
+            <dt>步数</dt><dd class="mono">30</dd>
+            <dt>CFG</dt><dd class="mono">5.0</dd>
+            <dt>采样器</dt><dd class="mono">uni_pc</dd>
+            <dt>模型</dt><dd class="mono" style="font-size:10.5px">wan2.2_t2v_14b.safetensors</dd>
+            <dt>输出</dt><dd class="mono">project/p1/shots</dd>
+          </div>
+        </div>
+      </div>
+      <div class="panel">
+        <div class="panel-head">ComfyUI</div>
+        <div class="panel-body">
+          <div class="kv" style="grid-template-columns:70px 1fr">
+            <dt>地址</dt><dd class="mono">127.0.0.1:8188</dd>
+            <dt>状态</dt><dd style="color:#6ee7b7">已连接</dd>
+            <dt>队列</dt><dd class="mono">2 个任务</dd>
+            <dt>显存</dt><dd class="mono">18.4 / 24 GB</dd>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>`;
+}
+
+function renderAssets(p){
+  const all = db.assets[p.id] || [];
+  const filters = ['全部','图片','视频','音频','产出'];
+  const list = state.assetFilter==='全部' ? all : all.filter(a=>a.type===state.assetFilter);
+  return `
+  <div class="page-head">
+    <div><div class="page-title">素材库</div>
+    <div class="page-sub">项目内所有输入素材与生成产出，可被工作流引用</div></div>
+    <div class="right">
+      <button class="btn" data-act="noop">${icon('upload','',14)} 导入</button>
+      <button class="btn btn-primary" data-act="noop">${icon('plus','',14)} 上传素材</button>
+    </div>
+  </div>
+  <div class="dropzone">
+    ${icon('upload','',20)}
+    <div style="margin-top:8px">拖拽文件到这里，或点击选择</div>
+    <div style="font-size:11px;margin-top:3px;color:#4a4a57">支持 png / jpg / webp / mp4 / mov / wav / mp3</div>
+  </div>
+  <div class="tabs">
+    ${filters.map(f=>`<button class="${state.assetFilter===f?'on':''}" data-act="asset-filter" data-v="${f}">${f}${f!=='全部'?` <span style="color:#5d5d6c">${all.filter(a=>a.type===f).length||''}</span>`:''}</button>`).join('')}
+  </div>
+  <div class="asset-grid">
+    ${list.map(a=>`
+      <div class="asset" data-act="noop">
+        <div class="asset-thumb art" style="${artStyle(a.art)}"><span class="type">${a.type}</span></div>
+        <div class="asset-name" title="${a.name}">${a.name}</div>
+      </div>`).join('')}
+    ${list.length?'':'<div class="empty" style="grid-column:1/-1">该类目下还没有素材</div>'}
+  </div>`;
+}
+
+function renderWorkflows(){
+  return `
+  <div class="page-head">
+    <div><div class="page-title">工作流</div>
+    <div class="page-sub">从 ComfyUI 导出的 API 格式 JSON，导入后自动生成参数表单</div></div>
+    <div class="right">
+      <button class="btn" data-act="noop">${icon('folder','',14)} 从 ComfyUI 同步</button>
+      <button class="btn btn-primary" data-act="noop">${icon('upload','',14)} 导入工作流</button>
+    </div>
+  </div>
+  <div class="panel"><div class="panel-body" style="padding:0">
+    ${db.workflows.map((w,i)=>`
+      <div style="display:flex;align-items:center;gap:12px;padding:12px 14px;${i?'border-top:1px solid #1f1f26':''}">
+        <div class="wf-ico">${icon('layers','',14)}</div>
+        <div style="flex:1;min-width:0">
+          <div style="font-size:12.5px;font-weight:540">${w.name}</div>
+          <div style="font-size:11px;color:#5d5d6c">${w.desc}</div>
+        </div>
+        <span class="chip" style="cursor:default">${w.tag}</span>
+        <span class="mono" style="font-size:10.5px;color:#5d5d6c;width:56px;text-align:right">${w.nodes} 节点</span>
+        <span style="font-size:11px;color:#5d5d6c;width:80px;text-align:right">${w.used}</span>
+        <button class="btn btn-sm" data-act="noop">参数</button>
+      </div>`).join('')}
+  </div></div>
+  <div class="hint" style="margin-top:14px">${icon('spark','',13)} 工作流导入后先做一次「字段映射」：把节点里的 CLIPTextEncode / EmptyLatentImage 映射成用户看得懂的「提示词」「比例」「时长」，之后每次生成只暴露这几项。</div>`;
+}
+
+function renderExport(p){
+  const shots = (db.shots[p.id]||[]).filter(s=>s.status==='ok');
+  const clips = shots.map((s,i)=>`
+    <div class="clip art" draggable="true" data-idx="${i}" style="${artStyle(s.art)};width:${parseFloat(s.dur)*26}px">
+      <span class="idx">${s.no}</span><span class="nm">${s.name}</span>
+    </div>`).join('');
+  const total = shots.reduce((a,s)=>a+parseFloat(s.dur),0);
+  return `
+  <div class="page-head">
+    <div><div class="page-title">合成导出</div>
+    <div class="page-sub">镜头顺序即成片顺序，可拖拽调整</div></div>
+    <div class="right">
+      <button class="btn" data-act="noop">${icon('play','',14)} 预览</button>
+      <button class="btn btn-primary" data-act="noop">${icon('dl','',14)} 导出 MP4</button>
+    </div>
+  </div>
+  <div style="display:grid;grid-template-columns:1fr 268px;gap:14px;align-items:start">
+    <div>
+      <div class="panel" style="padding:10px">
+        <div class="player art" style="${artStyle('fog')}">
+          <div class="play-btn">${icon('play','',20)}</div>
+        </div>
+        <div class="transport">
+          <span class="tc mono">00:00:00</span>
+          <span>/</span><span class="tc mono">00:0${Math.floor(total/60)}:${String(Math.round(total%60)).padStart(2,'0')}</span>
+          <span style="margin-left:auto">${shots.length} 个片段 · 24fps</span>
+        </div>
+      </div>
+
+      <div class="panel" style="margin-top:12px">
+        <div class="panel-head">时间线 <span class="sub">拖动片段调整顺序</span></div>
+        <div class="panel-body">
+          <div class="track" id="track">${clips || '<div class="empty">还没有可用片段</div>'}</div>
+          <div class="audio-track">
+            ${icon('film','',13)} <span>音轨</span>
+            <div class="wave">${Array.from({length:60},()=>`<i style="height:${4+Math.random()*12}px"></i>`).join('')}</div>
+            <span class="mono" style="font-size:10.5px">rain_ambience.wav</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div>
+      <div class="panel">
+        <div class="panel-head">导出设置</div>
+        <div class="panel-body">
+          <div class="field"><div class="label">分辨率</div>
+            <div class="seg"><button class="on">1080p</button><button>4K</button></div></div>
+          <div class="field"><div class="label">编码</div>
+            <div class="seg"><button class="on">H.264</button><button>HEVC</button></div></div>
+          <div class="field"><div class="label">转场</div>
+            <div class="chip-row"><span class="chip on">硬切</span><span class="chip">叠化</span><span class="chip">黑场</span></div></div>
+          <div class="divider"></div>
+          <div class="kv" style="grid-template-columns:64px 1fr">
+            <dt>输出路径</dt><dd class="mono" style="font-size:10.5px">project/p1/out/final.mp4</dd>
+            <dt>预计大小</dt><dd class="mono">86 MB</dd>
+          </div>
+          <button class="btn btn-primary" style="width:100%;margin-top:12px;height:32px" data-act="noop">${icon('dl','',14)} 开始合成</button>
+        </div>
+      </div>
+      <div class="hint" style="margin-top:12px">${icon('spark','',13)} 合成用本地 ffmpeg（Go 侧调进程），不走 ComfyUI。需要补帧/超分的片段先跑后处理工作流。</div>
+    </div>
+  </div>`;
+}
+
+function renderQueue(){
+  return `
+  <div class="drawer-head">
+    <span style="font-size:12.5px;font-weight:560">任务队列</span>
+    <span class="pill" style="height:22px;font-size:10.5px">${db.queue.length} 个</span>
+    <button class="btn btn-ghost btn-sm" style="margin-left:auto" data-act="toggle-queue">${icon('x','',14)}</button>
+  </div>
+  <div class="drawer-body">
+    ${db.queue.map(q=>`
+      <div class="qitem">
+        <div class="top">
+          <span style="width:6px;height:6px;border-radius:50%;background:${q.state==='run'?'#a78bfa':'#5d5d6c'};display:inline-block"></span>
+          <span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${q.title}</span>
+        </div>
+        <div class="desc">${q.wf}</div>
+        <div class="prog"><i class="${q.prog>=1?'done':''}" style="width:${Math.min(100,q.prog*100)}%"></i></div>
+        <div class="qmeta"><span>${q.state==='run'?'生成中':'等待'}</span><span>${q.eta}</span></div>
+      </div>`).join('')}
+    <div class="hint" style="margin-top:14px">${icon('queue','',13)} 队列进度通过 ComfyUI 的 <code class="mono" style="font-size:10px">/ws</code> 事件推送，不用轮询。</div>
+  </div>`;
+}
+
+/* 从 URL hash 恢复视图：#/p1/shots */
+(function initFromHash(){
+  const parts = location.hash.replace(/^#\/?/,'').split('/').filter(Boolean);
+  if(parts.length && db.projects.some(p=>p.id===parts[0])){
+    state.pid = parts[0];
+    state.view = 'project';
+    if(['shots','composer','assets','workflows','export'].includes(parts[1])) state.tab = parts[1];
+  }
+})();
+
+function syncHash(){
+  const h = state.view==='projects' ? '#/' : `#/${state.pid}/${state.tab}`;
+  if(location.hash !== h) history.replaceState(null, '', h);
+}
+
+function render(){
+  const p = db.projects.find(x=>x.id===state.pid);
+  let html;
+  if(state.view==='projects') html = renderProjects();
+  else {
+    const body = state.tab==='shots' ? renderShots(p)
+      : state.tab==='composer' ? renderComposer(p)
+      : state.tab==='assets' ? renderAssets(p)
+      : state.tab==='workflows' ? renderWorkflows()
+      : renderExport(p);
+    html = `
+    <div class="topbar">
+      <div class="logo" data-act="home"><div class="logo-mark">AI</div><div class="logo-name">AIVideoJ</div></div>
+      <div class="crumbs">
+        <span data-act="home" style="cursor:pointer">项目</span><span>/</span><b>${p.name}</b>
+      </div>
+      <div class="top-right">
+        <span class="pill"><i class="dot"></i>ComfyUI · 8188</span>
+        <button class="btn" data-act="toggle-queue">${icon('queue')} 任务 <b style="color:#c4b5fd">${db.queue.length}</b></button>
+      </div>
+    </div>
+    <div class="layout">
+      ${renderSidebar(p)}
+      <div class="main">${body}</div>
+    </div>`;
+  }
+  document.getElementById('app').innerHTML = html;
+  document.getElementById('drawerSlot')?.remove();
+  const d = document.createElement('aside');
+  d.className = 'drawer' + (state.queueOpen?' open':'');
+  d.id = 'drawerSlot';
+  d.innerHTML = renderQueue();
+  document.body.appendChild(d);
+  syncHash();
+  bindTrack();
+}
+
+/* ---------- 交互 ---------- */
+document.addEventListener('click', e=>{
+  const el = e.target.closest('[data-act]');
+  if(!el) return;
+  const act = el.dataset.act;
+  if(act==='home'){ state.view='projects'; render(); return; }
+  if(act==='open'){ state.pid = el.dataset.id; state.view='project'; state.tab='shots'; render(); return; }
+  if(act==='tab'){ state.tab = el.dataset.tab; render(); return; }
+  if(act==='toggle-queue'){ state.queueOpen = !state.queueOpen; document.getElementById('drawerSlot').classList.toggle('open', state.queueOpen); return; }
+  if(act==='wf'){ state.wf = el.dataset.id; render(); return; }
+  if(act==='ratio'){ state.ratio = el.dataset.v; render(); return; }
+  if(act==='dur'){ state.dur = el.dataset.v; render(); return; }
+  if(act==='asset-filter'){ state.assetFilter = el.dataset.v; render(); return; }
+  if(act==='shot'){ openShot(el.dataset.id); return; }
+  if(act==='generate'){ doGenerate(); return; }
+  if(act==='new-project'){ openNewProject(); return; }
+  if(act==='noop'){ return; }
+});
+
+function openShot(id){
+  const p = db.projects.find(x=>x.id===state.pid);
+  const s = (db.shots[p.id]||[]).find(x=>x.id===id);
+  if(!s) return;
+  openModal(`
+    <div class="modal-head">
+      <span style="font-size:13px">SH${s.no} · ${s.name}</span>
+      ${badge(s)}
+      <button class="btn btn-ghost btn-sm" style="margin-left:auto" onclick="closeModal()">${icon('x','',14)}</button>
+    </div>
+    <div class="modal-body">
+      <div style="display:grid;grid-template-columns:1.25fr 1fr;gap:16px">
+        <div>
+          <div class="art" style="${artStyle(s.art)};aspect-ratio:16/9;border-radius:9px;border:1px solid var(--line)"></div>
+          <div style="display:flex;gap:6px;margin-top:8px">
+            ${Array.from({length:Math.max(1,s.takes)},(_,i)=>`
+              <div class="art" style="${artStyle(s.art)};width:64px;height:38px;border-radius:6px;border:1px solid ${i===0?'#8b5cf6':'#33333f'};cursor:pointer" title="候选 ${i+1}"></div>`).join('')}
+          </div>
+          <div class="hint" style="margin-top:8px">${icon('layers','',13)} 每个候选都是一次完整生成，独立保存参数与种子，可随时切为主版本。</div>
+        </div>
+        <div>
+          <dl class="kv">
+            <dt>提示词</dt><dd>${s.prompt}</dd>
+            <dt>工作流</dt><dd>${s.wf}</dd>
+            <dt>种子</dt><dd class="mono">${s.seed ?? '—'}</dd>
+            <dt>分辨率</dt><dd class="mono">${s.res}</dd>
+            <dt>时长</dt><dd class="mono">${s.dur}</dd>
+            <dt>状态</dt><dd>${s.status==='ok'?'已出片':s.status==='run'?'生成中 '+Math.round((s.prog||0)*100)+'%':'待生成'}</dd>
+          </dl>
+          <div class="divider"></div>
+          <div class="label">参数快照</div>
+          <code class="json">{
+  "workflow": "${s.wf}",
+  "seed": ${s.seed ?? 'null'},
+  "steps": 30,
+  "cfg": 5.0,
+  "sampler": "uni_pc",
+  "output": "project/${state.pid}/shots/sh${s.no}"
+}</code>
+          <div style="display:flex;gap:8px;margin-top:12px">
+            <button class="btn" style="flex:1" data-act="noop">${icon('spark','',13)} 再抽一次</button>
+            <button class="btn" style="flex:1" data-act="noop">${icon('dl','',13)} 导出</button>
+          </div>
+        </div>
+      </div>
+    </div>`);
+}
+
+function doGenerate(){
+  const p = db.projects.find(x=>x.id===state.pid);
+  const arr = db.shots[p.id] || (db.shots[p.id]=[]);
+  const no = String(arr.length+1).padStart(2,'0');
+  const arts = ['fog','neon','sun','jade','rose','steel','amber','ice'];
+  const shot = { id:'s'+Date.now(), no, name:'新镜头', prompt:'雨夜港口，巨大货轮剪影，霓虹倒影在水面，缓慢横移',
+    wf: state.wf==='w1'?'T2V 基础':state.wf==='w2'?'I2V 首帧':'Ref2VA 参考',
+    status:'run', dur:state.dur+'s', takes:0, art:arts[arr.length%arts.length], seed:null, res:'1920×1080', prog:0.02 };
+  arr.push(shot);
+  p.shots = arr.length;
+  db.queue.unshift({ id:'q'+Date.now(), title:`镜头 ${no} · 新镜头`, wf:'T2V 基础 · Wan 2.2', prog:0.02, eta:'约 2 分 40 秒', state:'run' });
+  state.tab='shots';
+  render();
+  tick(shot);
+}
+
+function tick(shot){
+  const step = ()=>{
+    if(!db.shots[state.pid]) return;
+    const s = db.shots[state.pid].find(x=>x.id===shot.id);
+    const q = db.queue.find(x=>x.title.includes(shot.no));
+    if(!s) return;
+    s.prog = Math.min(1, (s.prog||0) + 0.07);
+    if(q) q.prog = s.prog;
+    if(s.prog>=1){ s.status='ok'; s.takes=1; s.seed=Math.floor(Math.random()*900000); db.queue = db.queue.filter(x=>x!==q); render(); return; }
+    render();
+    setTimeout(step, 420);
+  };
+  setTimeout(step, 420);
+}
+
+function openModal(html){
+  document.getElementById('modal').innerHTML = html;
+  document.getElementById('modal').classList.add('on');
+  document.getElementById('mask').classList.add('on');
+}
+function closeModal(){
+  document.getElementById('modal').classList.remove('on');
+  document.getElementById('mask').classList.remove('on');
+}
+
+function openNewProject(){
+  openModal(`
+    <div class="modal-head"><span style="font-size:13px">新建项目</span>
+      <button class="btn btn-ghost btn-sm" style="margin-left:auto" onclick="closeModal()">${icon('x','',14)}</button></div>
+    <div class="modal-body">
+      <div class="field"><div class="label">项目名称 <span class="req">*</span></div>
+        <input type="text" placeholder="例：雾港 · 赛博短片"></div>
+      <div class="field"><div class="label">一句话描述</div>
+        <input type="text" placeholder="这个片子要做什么"></div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+        <div class="field"><div class="label">默认比例</div>
+          <div class="seg"><button class="on">16:9</button><button>9:16</button><button>1:1</button></div></div>
+        <div class="field"><div class="label">默认工作流</div>
+          <select><option>T2V 基础 · Wan 2.2</option><option>I2V 首帧驱动</option></select></div>
+      </div>
+      <div class="field"><div class="label">存放路径</div>
+        <input type="text" class="mono" value="D:\\AIVideoJ\\projects\\" readonly></div>
+      <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:16px">
+        <button class="btn" onclick="closeModal()">取消</button>
+        <button class="btn btn-primary" onclick="closeModal()">创建项目</button>
+      </div>
+    </div>`);
+}
+
+/* 时间线拖拽 */
+function bindTrack(){
+  const track = document.getElementById('track');
+  if(!track) return;
+  let dragEl = null;
+  track.addEventListener('dragstart', e=>{
+    const c = e.target.closest('.clip'); if(!c) return;
+    dragEl = c; c.classList.add('drag');
+  });
+  track.addEventListener('dragend', e=>{
+    const c = e.target.closest('.clip'); if(c) c.classList.remove('drag');
+  });
+  track.addEventListener('dragover', e=>{
+    e.preventDefault();
+    const t = e.target.closest('.clip');
+    if(!t || t===dragEl) return;
+    const rect = t.getBoundingClientRect();
+    const after = e.clientX > rect.left + rect.width/2;
+    track.insertBefore(dragEl, after ? t.nextSibling : t);
+  });
+}
+
+render();
+</script>
+</body>
+</html>
