@@ -11,9 +11,10 @@ import (
 )
 
 type server struct {
-	db       *sql.DB
-	projects *projectStore
-	tasks    *taskStore
+	db        *sql.DB
+	projects  *projectStore
+	resources *resourceStore
+	tasks     *taskStore
 }
 
 func logServerError(what string, err error) {
@@ -52,11 +53,14 @@ func main() {
 	}
 	defer db.Close()
 	log.Printf("SQLite 已就绪: %s", path)
+	resDir := resourceRoot(path)
+	log.Printf("资源目录: %s", resDir)
 
 	s := &server{
-		db:       db,
-		projects: newProjectStore(db),
-		tasks:    newTaskStore(),
+		db:        db,
+		projects:  newProjectStore(db),
+		resources: newResourceStore(db, resDir),
+		tasks:     newTaskStore(),
 	}
 
 	mux := http.NewServeMux()
@@ -68,6 +72,13 @@ func main() {
 	mux.HandleFunc("GET /api/projects/{id}", s.getProject)
 	mux.HandleFunc("PATCH /api/projects/{id}", s.updateProject)
 	mux.HandleFunc("DELETE /api/projects/{id}", s.deleteProject)
+
+	// 资源（项目内的视频 / 音频 / 文本）
+	mux.HandleFunc("GET /api/projects/{id}/resources", s.listResources)
+	mux.HandleFunc("POST /api/projects/{id}/resources", s.uploadResources)
+	mux.HandleFunc("POST /api/projects/{id}/resources/text", s.createTextResource)
+	mux.HandleFunc("GET /api/projects/{id}/resources/{rid}/file", s.serveResourceFile)
+	mux.HandleFunc("DELETE /api/projects/{id}/resources/{rid}", s.deleteResource)
 
 	// 早期演示任务，等 ComfyUI 接入后替换
 	mux.HandleFunc("GET /api/videos", s.listTasks)

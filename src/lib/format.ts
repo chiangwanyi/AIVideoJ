@@ -32,3 +32,17 @@ export function formatDuration(sec: number): string {
   const s = Math.round(sec % 60)
   return `${m}:${pad(s)}`
 }
+
+/** 字节 → 人能读的尺寸。资源卡片上只留两位有效数字，别写 1048576 字节 */
+export function formatBytes(bytes: number): string {
+  if (!bytes || bytes < 0) return '—'
+  if (bytes < 1024) return `${bytes} B`
+  const units = ['KB', 'MB', 'GB', 'TB']
+  let v = bytes / 1024
+  let i = 0
+  while (v >= 1024 && i < units.length - 1) {
+    v /= 1024
+    i++
+  }
+  return `${v >= 10 ? Math.round(v) : v.toFixed(1)} ${units[i]}`
+}

@@ -1,10 +1,12 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { api } from '../lib/api'
 import { coverStyle } from '../lib/cover'
-import type { Project } from '../lib/types'
+import { formatRelative } from '../lib/format'
+import type { Project, ProjectTab } from '../lib/types'
+import ProjectResources from './ProjectResources.vue'
 
-const props = defineProps<{ id: number }>()
+const props = defineProps<{ id: number; tab: ProjectTab }>()
 
 const project = ref<Project | null>(null)
 const error = ref('')
@@ -17,12 +19,44 @@ onMounted(async () => {
   }
 })
 
-const pending = [
-  { title: '镜头', desc: '生成、抽卡、候选版本管理' },
-  { title: '素材库', desc: '图片 / 视频 / 音频，被工作流引用' },
-  { title: '工作流', desc: 'ComfyUI API JSON 导入与字段映射' },
-  { title: '合成导出', desc: '时间线排序 + ffmpeg 出片' },
+const NAV: { key: ProjectTab; label: string; icon: string; pending?: boolean }[] = [
+  { key: 'overview', label: '概览', icon: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z' },
+  {
+    key: 'resources',
+    label: '资源',
+    icon: 'M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z',
+  },
+  {
+    key: 'shots',
+    label: '镜头',
+    icon: 'M4 5h16v14H4zM8 5v14M16 5v14M4 9h4M4 15h4M16 9h4M16 15h4',
+    pending: true,
+  },
+  {
+    key: 'workflows',
+    label: '工作流',
+    icon: 'M12 3l8 4.5-8 4.5-8-4.5L12 3zM4 12l8 4.5 8-4.5M4 16.5L12 21l8-4.5',
+    pending: true,
+  },
+  {
+    key: 'export',
+    label: '合成导出',
+    icon: 'M6 4l12 12M18 4L6 16M6 18a2 2 0 100-4 2 2 0 000 4zM18 18a2 2 0 100-4 2 2 0 000 4z',
+    pending: true,
+  },
 ]
+
+const currentLabel = computed(() => NAV.find((n) => n.key === props.tab)?.label ?? '概览')
+
+function href(key: ProjectTab): string {
+  return key === 'overview' ? `#/p/${props.id}` : `#/p/${props.id}/${key}`
+}
+
+const PENDING_DESC: Record<string, string> = {
+  shots: '生成、抽卡、候选版本管理',
+  workflows: 'ComfyUI API JSON 导入与字段映射',
+  export: '时间线排序 + ffmpeg 出片',
+}
 </script>
 
 <template>
@@ -37,10 +71,12 @@ const pending = [
           </div>
           <span class="text-[13px] font-semibold tracking-wide text-zinc-100">AIVideoJ</span>
         </a>
-        <nav class="flex items-center gap-1.5 text-[12.5px] text-zinc-600">
-          <a href="#/" class="transition hover:text-zinc-300">项目</a>
+        <nav class="flex min-w-0 items-center gap-1.5 text-[12.5px] text-zinc-600">
+          <a href="#/" class="shrink-0 transition hover:text-zinc-300">项目</a>
           <span>/</span>
-          <span class="text-zinc-200">{{ project?.name ?? '…' }}</span>
+          <span class="max-w-[240px] truncate text-zinc-200">{{ project?.name ?? '…' }}</span>
+          <span>/</span>
+          <span class="shrink-0 text-zinc-400">{{ currentLabel }}</span>
         </nav>
       </div>
     </header>
@@ -50,47 +86,128 @@ const pending = [
         {{ error }}
       </p>
 
-      <template v-else-if="project">
-        <div class="flex items-start gap-4">
-          <div class="h-16 w-28 shrink-0 rounded-lg border border-white/10" :style="coverStyle(project.cover)" />
-          <div class="min-w-0">
-            <h1 class="truncate text-[17px] font-semibold tracking-tight text-zinc-100">
-              {{ project.name }}
-            </h1>
-            <p class="mt-0.5 text-[12px] text-zinc-500">
-              {{ project.description || '暂无描述' }} · 默认 {{ project.defaultRatio }}
+      <div v-else-if="project" class="flex flex-col gap-5 md:flex-row md:gap-7">
+        <!-- 项目内导航。窄屏退化成横向滚动条，别把子模块藏起来 -->
+        <aside class="w-full shrink-0 md:w-[152px]">
+          <p class="mb-2 hidden px-2 text-[10px] uppercase tracking-[0.12em] text-zinc-600 md:block">项目内</p>
+          <nav class="flex gap-1 overflow-x-auto pb-1 md:flex-col md:overflow-visible md:pb-0">
+            <template v-for="item in NAV" :key="item.key">
+              <a
+                v-if="!item.pending"
+                :href="href(item.key)"
+                class="flex shrink-0 items-center gap-2 rounded-lg px-2 py-[7px] text-[12.5px] transition"
+                :class="
+                  item.key === tab
+                    ? 'bg-white/[0.07] text-zinc-100'
+                    : 'text-zinc-500 hover:bg-white/[0.04] hover:text-zinc-300'
+                "
+              >
+                <svg
+                  width="14"
+                  height="14"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.6"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
+                  <path :d="item.icon" />
+                </svg>
+                {{ item.label }}
+              </a>
+              <span
+                v-else
+                class="flex shrink-0 cursor-not-allowed items-center gap-2 rounded-lg px-2 py-[7px] text-[12.5px] text-zinc-600"
+                :title="`${PENDING_DESC[item.key]}（待实现）`"
+              >
+                <svg
+                  width="14"
+                  height="14"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.6"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
+                  <path :d="item.icon" />
+                </svg>
+                {{ item.label }}
+                <span class="ml-auto hidden rounded bg-white/[0.06] px-1 py-px text-[9.5px] md:inline">待实现</span>
+              </span>
+            </template>
+          </nav>
+
+          <div class="mt-4 hidden border-t border-white/[0.06] pt-3 md:block">
+            <p class="px-2 text-[10.5px] leading-relaxed text-zinc-600">
+              资源目录
+              <span class="mt-0.5 block whitespace-nowrap font-mono text-[10px] text-zinc-500">
+                data/resources/{{ id }}
+              </span>
             </p>
           </div>
-        </div>
+        </aside>
 
-        <div class="mt-6 rounded-xl border border-white/[0.07] bg-zinc-900/40 px-5 py-8">
-          <p class="text-[13px] text-zinc-300">项目已建好，项目内的功能还没实现</p>
-          <p class="mt-1.5 text-[11.5px] leading-relaxed text-zinc-500">
-            本轮只落地了首页的项目模块（SQLite 存储 + 增删改查）。下面四块按原型顺序后续逐个实现。
-          </p>
+        <div class="min-w-0 flex-1">
+          <!-- 资源 -->
+          <ProjectResources v-if="tab === 'resources'" :project-id="id" />
 
-          <div class="mt-5 grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-2.5">
-            <div
-              v-for="item in pending"
-              :key="item.title"
-              class="rounded-lg border border-white/[0.06] bg-zinc-950/60 px-3 py-2.5"
-            >
-              <p class="text-[12px] text-zinc-300">
-                {{ item.title }}
-                <span class="ml-1 rounded bg-white/[0.06] px-1 py-px text-[10px] text-zinc-500">待实现</span>
-              </p>
-              <p class="mt-0.5 text-[11px] text-zinc-600">{{ item.desc }}</p>
+          <!-- 概览 -->
+          <div v-else-if="tab === 'overview'">
+            <div class="overflow-hidden rounded-xl border border-white/[0.07] bg-zinc-900/50">
+              <div class="h-28" :style="coverStyle(project.cover)" />
+              <div class="px-4 py-3.5">
+                <h1 class="truncate text-[16px] font-semibold tracking-tight text-zinc-100">
+                  {{ project.name }}
+                </h1>
+                <p class="mt-0.5 text-[12px] text-zinc-500">{{ project.description || '暂无描述' }}</p>
+
+                <div class="mt-3.5 flex flex-wrap gap-x-6 gap-y-2 text-[11.5px] text-zinc-500">
+                  <span>默认比例 <span class="text-zinc-300">{{ project.defaultRatio }}</span></span>
+                  <span>创建于 <span class="text-zinc-300">{{ formatRelative(project.createdAt) }}</span></span>
+                  <span>最近更新 <span class="text-zinc-300">{{ formatRelative(project.updatedAt) }}</span></span>
+                </div>
+              </div>
+            </div>
+
+            <div class="mt-4 grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-2.5">
+              <a
+                :href="href('resources')"
+                class="rounded-lg border border-violet-500/25 bg-violet-500/[0.07] px-3 py-2.5 transition hover:border-violet-500/45 hover:bg-violet-500/[0.11]"
+              >
+                <p class="text-[12px] text-zinc-200">资源</p>
+                <p class="mt-0.5 text-[11px] text-zinc-500">上传视频 / 音频 / 文本，供工作流引用</p>
+              </a>
+              <div
+                v-for="item in NAV.filter((n) => n.pending)"
+                :key="item.key"
+                class="rounded-lg border border-white/[0.06] bg-zinc-950/60 px-3 py-2.5"
+              >
+                <p class="text-[12px] text-zinc-300">
+                  {{ item.label }}
+                  <span class="ml-1 rounded bg-white/[0.06] px-1 py-px text-[10px] text-zinc-500">待实现</span>
+                </p>
+                <p class="mt-0.5 text-[11px] text-zinc-600">{{ PENDING_DESC[item.key] }}</p>
+              </div>
             </div>
           </div>
 
-          <a
-            href="#/"
-            class="mt-6 inline-flex h-[30px] items-center rounded-lg border border-white/10 bg-zinc-800/60 px-3.5 text-[12.5px] text-zinc-200 transition hover:bg-zinc-800"
-          >
-            返回项目列表
-          </a>
+          <!-- 其余子模块：占位 -->
+          <div v-else class="rounded-xl border border-white/[0.07] bg-zinc-900/40 px-5 py-10">
+            <p class="text-[13px] text-zinc-300">{{ currentLabel }}还没做</p>
+            <p class="mt-1.5 text-[11.5px] text-zinc-500">
+              {{ tab === 'shots' ? PENDING_DESC.shots : tab === 'workflows' ? PENDING_DESC.workflows : PENDING_DESC.export }}
+            </p>
+            <a
+              :href="href('resources')"
+              class="mt-4 inline-flex h-[30px] items-center rounded-lg border border-white/10 bg-zinc-800/60 px-3.5 text-[12.5px] text-zinc-200 transition hover:bg-zinc-800"
+            >
+              先去管资源
+            </a>
+          </div>
         </div>
-      </template>
+      </div>
 
       <div v-else class="h-32 animate-pulse rounded-xl border border-white/[0.06] bg-zinc-900/50" />
     </main>

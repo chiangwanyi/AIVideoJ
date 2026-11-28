@@ -27,16 +27,21 @@ AIVideoJ/                   # ← npm/pnpm 项目根，依赖装在根 node_modu
 │   ├── App.vue             # 壳 + 极简 hash 路由（#/ 项目列表，#/p/:id 项目内）
 │   ├── views/
 │   │   ├── ProjectListView.vue  # 首页项目模块：列表 / 新建 / 编辑 / 删除
-│   │   └── ProjectView.vue      # 项目内占位页（镜头/素材/工作流/合成待实现）
+│   │   ├── ProjectView.vue      # 项目壳：侧栏子模块导航（概览 / 资源 / 镜头…）
+│   │   └── ProjectResources.vue # 资源子模块：上传 / 筛选 / 预览 / 删除
 │   ├── components/
 │   │   ├── ProjectCard.vue      # 项目卡片
 │   │   ├── ProjectDialog.vue    # 新建 / 编辑弹窗
+│   │   ├── ResourceCard.vue     # 资源卡片（首帧 / 波形 / 类型占位）
+│   │   ├── ResourcePreview.vue  # 视频 / 音频 / 文本预览弹层
+│   │   ├── ResourceTextDialog.vue # 手写文本入库
 │   │   └── ConfirmDialog.vue    # 二次确认
 │   ├── lib/
-│   │   ├── api.ts               # 后端请求封装
-│   │   ├── types.ts             # Project 等类型
+│   │   ├── api.ts               # 后端请求封装（含 XHR 上传进度）
+│   │   ├── types.ts             # Project / Resource 等类型
+│   │   ├── resource.ts          # 资源类型、扩展名白名单
 │   │   ├── cover.ts             # 封面色板
-│   │   └── format.ts            # 相对时间 / 时长格式化
+│   │   └── format.ts            # 相对时间 / 时长 / 文件体积格式化
 │   ├── main.ts
 │   └── style.css           # Tailwind 入口
 ├── public/
@@ -52,6 +57,8 @@ AIVideoJ/                   # ← npm/pnpm 项目根，依赖装在根 node_modu
     ├── db.go               # 打开 SQLite + 建表迁移
     ├── project.go          # Project 模型与 store（增删改查）
     ├── api_project.go      # 项目相关 HTTP handler
+    ├── resource.go         # Resource 模型与 store + 扩展名白名单 + 资源目录约定
+    ├── api_resource.go     # 资源上传（multipart 流式落盘）/ 取文件（Range）/ 删除
     ├── httpx.go            # JSON / CORS / 日志等中间件
     └── task.go             # 早期内存任务演示（待被 ComfyUI 链路替换）
 ```
@@ -60,7 +67,9 @@ AIVideoJ/                   # ← npm/pnpm 项目根，依赖装在根 node_modu
 
 SQLite 文件默认在 `data/aivideoj.db`（可用 `AIVIDEOJ_DB` 覆盖）。`pnpm dev` 会把路径固定在项目根的 `data/` 下，不会跟着 cwd 漂。
 
-`data/` 已进 `.gitignore`。删掉它等于清空所有项目，重启会自动重建空库。
+资源文件存在 `data/resources/<projectId>/`（可用 `AIVIDEOJ_RESOURCES` 覆盖），默认跟着数据库文件所在目录走。库里只存元数据，不塞 BLOB —— 视频放在 SQLite 里会让备份和迁移都变成灾难，而且没法支持 Range 拖动进度条。磁盘文件名是 `时间戳-随机后缀.扩展名`，用户原名只作为展示名存库，避免同名覆盖和路径特殊字符问题。
+
+`data/` 已进 `.gitignore`。删掉它等于清空所有项目与资源，重启会自动重建空库。
 
 ## 启动
 
@@ -113,6 +122,11 @@ PORT=9000 ./bin/aivideoj
 | GET | `/api/projects/{id}` | 单个项目 |
 | PATCH | `/api/projects/{id}` | 局部更新，未传的字段不改 |
 | DELETE | `/api/projects/{id}` | 删除，返回 204 |
+| GET | `/api/projects/{id}/resources` | 资源列表，返回 `{ items: [...] }` |
+| POST | `/api/projects/{id}/resources` | multipart 上传，字段名随意，可一次多文件；返回 `{ items, errors }` |
+| POST | `/api/projects/{id}/resources/text` | 直接写入一段文本，body `{ "name": "...", "content": "..." }` |
+| GET | `/api/projects/{id}/resources/{rid}/file` | 取文件本体，支持 Range；`?download=1` 转附件下载 |
+| DELETE | `/api/projects/{id}/resources/{rid}` | 删除资源（记录 + 磁盘文件），返回 204 |
 | GET | `/api/videos` | 早期演示任务列表（待删） |
 | POST | `/api/videos` | 早期演示任务（待删） |
 
@@ -128,15 +142,24 @@ curl -X POST http://127.0.0.1:8080/api/projects \
 - `shotCount` / `durationSec` 目前恒为 0，镜头表还没建；前端按「>0 才显示」处理，接上镜头模块后不用改前端。
 - 名称长度上限 80 字，描述 200 字，比例只接受 `16:9 / 9:16 / 1:1 / 4:3`，由后端强校验。
 
+资源字段：`id / projectId / name / kind / ext / mime / size / url / createdAt`，`kind` 为 `video | audio | text`。
+
+- 类型由**扩展名**判定，不看请求头的 Content-Type。白名单：视频 `mp4 m4v mov webm mkv avi`，音频 `mp3 wav m4a aac flac ogg opus`，文本 `txt md json srt vtt csv log yaml yml`。不支持的格式整批拒收并在 `errors` 里逐条说明，不影响同批其它文件。
+- 上限：单文件 2 GiB，单次请求合计 4 GiB，手写文本 1 MiB。
+- 上传是流式的（`MultipartReader` 直接拷到磁盘），不把整个视频读进内存。
+- 删项目会级联删资源记录，并物理清掉 `data/resources/<id>/` 整个目录。
+
 ## 现状
 
-已落地：**首页项目模块**（SQLite 存储 + 列表 / 新建 / 编辑 / 删除 / 排序）。
+已落地：
+
+1. **首页项目模块** —— SQLite 存储 + 列表 / 新建 / 编辑 / 删除 / 排序；
+2. **项目内「资源」子模块** —— 视频 / 音频 / 文本上传落盘，按类型筛选、在线预览（视频可拖进度条）、下载、删除；路由 `#/p/<id>/resources`。
 
 还没做，按依赖顺序：
 
-1. **镜头（Shot）与候选（Take）** —— 建 `shots` / `takes` 表，接 ComfyUI 提交与 WS 进度；
+1. **镜头（Shot）与候选（Take）** —— 建 `shots` / `takes` 表，接 ComfyUI 提交与 WS 进度（资源作为镜头引用）；
 2. **工作流模板** —— 导入 API 格式 JSON + 字段映射（把节点参数映射成「提示词 / 比例 / 时长」）；
-3. **素材库** —— 上传、标签、被镜头引用；
-4. **合成导出** —— 时间线排序 + ffmpeg 出片。
+3. **合成导出** —— 时间线排序 + ffmpeg 出片。
 
 `/api/videos` 那套内存任务是最早期的脚手架，等镜头模块落地后删掉。

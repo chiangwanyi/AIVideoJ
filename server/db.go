@@ -77,6 +77,20 @@ func migrate(db *sql.DB) error {
 		)`,
 		`CREATE INDEX IF NOT EXISTS idx_projects_updated ON projects(updated_at DESC)`,
 		`CREATE INDEX IF NOT EXISTS idx_projects_name ON projects(name)`,
+		// 资源表只存元数据，文件本体在 data/resources/<projectId>/ 下。
+		// ON DELETE CASCADE 保证删项目时记录跟着走（磁盘目录由 resourceStore.purge 清）。
+		`CREATE TABLE IF NOT EXISTS resources (
+			id          INTEGER PRIMARY KEY AUTOINCREMENT,
+			project_id  INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+			name        TEXT    NOT NULL,
+			kind        TEXT    NOT NULL,
+			ext         TEXT    NOT NULL,
+			mime        TEXT    NOT NULL,
+			size        INTEGER NOT NULL,
+			stored_name TEXT    NOT NULL,
+			created_at  TEXT    NOT NULL
+		)`,
+		`CREATE INDEX IF NOT EXISTS idx_resources_project ON resources(project_id, created_at DESC)`,
 	}
 	for _, s := range stmts {
 		if _, err := db.Exec(s); err != nil {
