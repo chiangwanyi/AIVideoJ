@@ -10,8 +10,8 @@ import (
 )
 
 // Project 是工作台的最小组织单位。一个项目最终包含镜头、素材与一条成片时间线。
-// shotCount / durationSec 现在恒为 0 —— 镜头表还没建，字段先占位，
-// 前端按「>0 才显示」处理，接上镜头模块后无需改前端。
+// shotCount / durationSec 由镜头表现算，不单独存冗余字段 —— 本地数据量下
+// 两条相关子查询比维护计数一致性便宜得多，也不会出现「删了镜头数字还挂着」。
 type Project struct {
 	ID           int64     `json:"id"`
 	Name         string    `json:"name"`
@@ -33,6 +33,15 @@ var allowedRatios = map[string]bool{"16:9": true, "9:16": true, "1:1": true, "4:
 
 const timeLayout = time.RFC3339Nano
 
+// projectColumns 带镜头数与预计成片时长。时长优先用镜头主版本候选的真实片长，
+// 还没出候选的镜头退化成它的计划时长，这样列表上的数字不会因为没生成就全是 0。
+const projectColumns = `p.id, p.name, p.description, p.cover, p.default_ratio, p.created_at, p.updated_at,
+	(SELECT COUNT(*) FROM shots sh WHERE sh.project_id = p.id) AS shot_count,
+	(SELECT CAST(ROUND(COALESCE(SUM(COALESCE(
+		NULLIF((SELECT t.duration_sec FROM takes t WHERE t.shot_id = sh.id AND t.is_primary = 1), 0),
+		sh.duration_sec)), 0)) AS INTEGER) AS duration_sec
+	FROM shots sh WHERE sh.project_id = p.id)`
+
 type projectStore struct {
 	db *sql.DB
 }
@@ -52,8 +61,8 @@ func (s *projectStore) list(sort string) ([]Project, error) {
 	}
 
 	rows, err := s.db.Query(`
-		SELECT id, name, description, cover, default_ratio, created_at, updated_at
-		FROM projects ORDER BY ` + order)
+		SELECT ` + projectColumns + `
+		FROM projects p ORDER BY ` + order)
 	if err != nil {
 		return nil, fmt.Errorf("查询项目列表: %w", err)
 	}
@@ -72,8 +81,8 @@ func (s *projectStore) list(sort string) ([]Project, error) {
 
 func (s *projectStore) get(id int64) (Project, error) {
 	row := s.db.QueryRow(`
-		SELECT id, name, description, cover, default_ratio, created_at, updated_at
-		FROM projects WHERE id = ?`, id)
+		SELECT `+projectColumns+`
+		FROM projects p WHERE p.id = ?`, id)
 
 	p, err := scanProject(row)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -199,7 +208,8 @@ type scanner interface {
 func scanProject(sc scanner) (Project, error) {
 	var p Project
 	var created, updated string
-	if err := sc.Scan(&p.ID, &p.Name, &p.Description, &p.Cover, &p.DefaultRatio, &created, &updated); err != nil {
+	if err := sc.Scan(&p.ID, &p.Name, &p.Description, &p.Cover, &p.DefaultRatio,
+		&created, &updated, &p.ShotCount, &p.DurationSec); err != nil {
 		return Project{}, err
 	}
 	p.CreatedAt = parseTime(created)

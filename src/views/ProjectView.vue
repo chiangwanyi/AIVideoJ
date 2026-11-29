@@ -1,23 +1,34 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { api } from '../lib/api'
 import { coverStyle } from '../lib/cover'
 import { formatRelative } from '../lib/format'
-import type { Project, ProjectTab } from '../lib/types'
+import type { Project, ProjectTab, Ratio } from '../lib/types'
 import ProjectResources from './ProjectResources.vue'
+import ProjectShots from './ProjectShots.vue'
 
 const props = defineProps<{ id: number; tab: ProjectTab }>()
 
 const project = ref<Project | null>(null)
 const error = ref('')
 
-onMounted(async () => {
+async function loadProject() {
   try {
     project.value = await api.getProject(props.id)
   } catch (e) {
     error.value = e instanceof Error ? e.message : String(e)
   }
-})
+}
+
+onMounted(loadProject)
+
+// 镜头增删会改动 shotCount / durationSec，回到概览时补一次，别让统计停在旧值
+watch(
+  () => props.tab,
+  (tab) => {
+    if (tab === 'overview') void loadProject()
+  },
+)
 
 const NAV: { key: ProjectTab; label: string; icon: string; pending?: boolean }[] = [
   { key: 'overview', label: '概览', icon: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z' },
@@ -30,7 +41,6 @@ const NAV: { key: ProjectTab; label: string; icon: string; pending?: boolean }[]
     key: 'shots',
     label: '镜头',
     icon: 'M4 5h16v14H4zM8 5v14M16 5v14M4 9h4M4 15h4M16 9h4M16 15h4',
-    pending: true,
   },
   {
     key: 'workflows',
@@ -53,7 +63,6 @@ function href(key: ProjectTab): string {
 }
 
 const PENDING_DESC: Record<string, string> = {
-  shots: '生成、抽卡、候选版本管理',
   workflows: 'ComfyUI API JSON 导入与字段映射',
   export: '时间线排序 + ffmpeg 出片',
 }
@@ -153,6 +162,13 @@ const PENDING_DESC: Record<string, string> = {
           <!-- 资源 -->
           <ProjectResources v-if="tab === 'resources'" :project-id="id" />
 
+          <!-- 镜头 -->
+          <ProjectShots
+            v-else-if="tab === 'shots'"
+            :project-id="id"
+            :default-ratio="(project.defaultRatio as Ratio)"
+          />
+
           <!-- 概览 -->
           <div v-else-if="tab === 'overview'">
             <div class="overflow-hidden rounded-xl border border-white/[0.07] bg-zinc-900/50">
@@ -173,8 +189,20 @@ const PENDING_DESC: Record<string, string> = {
 
             <div class="mt-4 grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-2.5">
               <a
-                :href="href('resources')"
+                :href="href('shots')"
                 class="rounded-lg border border-violet-500/25 bg-violet-500/[0.07] px-3 py-2.5 transition hover:border-violet-500/45 hover:bg-violet-500/[0.11]"
+              >
+                <p class="text-[12px] text-zinc-200">
+                  镜头
+                  <span v-if="project.shotCount" class="ml-1 font-mono text-[11px] text-zinc-400">
+                    {{ project.shotCount }}
+                  </span>
+                </p>
+                <p class="mt-0.5 text-[11px] text-zinc-500">编排片段与候选版本，顺序即成片顺序</p>
+              </a>
+              <a
+                :href="href('resources')"
+                class="rounded-lg border border-white/[0.08] bg-zinc-950/60 px-3 py-2.5 transition hover:border-white/20 hover:bg-zinc-900/60"
               >
                 <p class="text-[12px] text-zinc-200">资源</p>
                 <p class="mt-0.5 text-[11px] text-zinc-500">上传视频 / 图片 / 音频 / 文本，供工作流引用</p>
@@ -197,7 +225,7 @@ const PENDING_DESC: Record<string, string> = {
           <div v-else class="rounded-xl border border-white/[0.07] bg-zinc-900/40 px-5 py-10">
             <p class="text-[13px] text-zinc-300">{{ currentLabel }}还没做</p>
             <p class="mt-1.5 text-[11.5px] text-zinc-500">
-              {{ tab === 'shots' ? PENDING_DESC.shots : tab === 'workflows' ? PENDING_DESC.workflows : PENDING_DESC.export }}
+              {{ tab === 'workflows' ? PENDING_DESC.workflows : PENDING_DESC.export }}
             </p>
             <a
               :href="href('resources')"

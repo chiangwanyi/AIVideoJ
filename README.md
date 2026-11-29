@@ -29,7 +29,8 @@ AIVideoJ/                   # ← npm/pnpm 项目根，依赖装在根 node_modu
 │   ├── views/
 │   │   ├── ProjectListView.vue  # 首页项目模块：列表 / 新建 / 编辑 / 删除
 │   │   ├── ProjectView.vue      # 项目壳：侧栏子模块导航（概览 / 资源 / 镜头…）
-│   │   └── ProjectResources.vue # 资源子模块：上传 / 筛选 / 预览 / 删除
+│   │   ├── ProjectResources.vue # 资源子模块：上传 / 筛选 / 预览 / 删除
+│   │   └── ProjectShots.vue     # 镜头子模块：网格 / 拖拽排序 / 候选管理
 │   ├── components/
 │   │   ├── ProjectCard.vue      # 项目卡片
 │   │   ├── ProjectDialog.vue    # 新建 / 编辑弹窗
@@ -39,6 +40,9 @@ AIVideoJ/                   # ← npm/pnpm 项目根，依赖装在根 node_modu
 │   │   ├── ResourceTimeline.vue # 时间轴本体：尺标 / 胶片条 / 入出点 / 播放头
 │   │   ├── TimecodeField.vue    # 时间码输入框（00:03.480 ⇄ 秒）
 │   │   ├── ResourceTextDialog.vue # 手写文本入库
+│   │   ├── ShotCard.vue         # 镜头卡片（主版本首帧 / 状态 / 候选点）
+│   │   ├── ShotDialog.vue       # 新建 / 编辑镜头
+│   │   ├── ShotDetailDialog.vue # 镜头详情：预览 / 候选切换 / 添加候选
 │   │   └── ConfirmDialog.vue    # 二次确认
 │   ├── lib/
 │   │   ├── api.ts               # 后端请求封装（含 XHR 上传进度）
@@ -61,6 +65,8 @@ AIVideoJ/                   # ← npm/pnpm 项目根，依赖装在根 node_modu
     ├── db.go               # 打开 SQLite + 建表迁移
     ├── project.go          # Project 模型与 store（增删改查）
     ├── api_project.go      # 项目相关 HTTP handler
+    ├── shot.go             # Shot / Take 模型与 store + 排序 / 主版本约束
+    ├── api_shot.go         # 镜头 CRUD / 排序 / 候选增删与主版本切换
     ├── resource.go         # Resource 模型与 store + 扩展名白名单 + 资源目录约定
     ├── api_resource.go     # 资源上传（multipart 流式落盘）/ 取文件（Range）/ 删除
     ├── media.go            # ffprobe 元数据探测 + ffmpeg 调用（进度解析、错误提取）
@@ -133,6 +139,14 @@ PORT=9000 ./bin/aivideoj
 | GET | `/api/projects/{id}` | 单个项目 |
 | PATCH | `/api/projects/{id}` | 局部更新，未传的字段不改 |
 | DELETE | `/api/projects/{id}` | 删除，返回 204 |
+| GET | `/api/projects/{id}/shots` | 镜头列表（含候选），返回 `{ items: [...] }` |
+| POST | `/api/projects/{id}/shots` | 新建镜头，body `{ name, prompt?, ratio?, durationSec?, note? }` |
+| PATCH | `/api/projects/{id}/shots/{sid}` | 局部更新镜头，未传的字段不改 |
+| DELETE | `/api/projects/{id}/shots/{sid}` | 删除镜头及其候选记录，返回 204 |
+| POST | `/api/projects/{id}/shots/reorder` | 排序，body `{ "ids": [3,1,2] }`（必须与当前集合完全一致） |
+| POST | `/api/projects/{id}/shots/{sid}/takes` | 挂候选，body `{ resourceId, seed?, note? }`；第一条自动成为主版本 |
+| DELETE | `/api/projects/{id}/shots/{sid}/takes/{tid}` | 移除候选（不动资源文件） |
+| POST | `/api/projects/{id}/shots/{sid}/takes/{tid}/primary` | 切换主版本 |
 | GET | `/api/projects/{id}/resources` | 资源列表，返回 `{ items: [...] }` |
 | POST | `/api/projects/{id}/resources` | multipart 上传，字段名随意，可一次多文件；返回 `{ items, errors }` |
 | POST | `/api/projects/{id}/resources/text` | 直接写入一段文本，body `{ "name": "...", "content": "..." }` |
@@ -156,8 +170,16 @@ curl -X POST http://127.0.0.1:8080/api/projects \
 项目字段：`id / name / description / cover / defaultRatio / shotCount / durationSec / createdAt / updatedAt`。
 
 - `cover` 是色板 key（`aurora`、`jade` …），不是图片路径 —— 真封面上线前先用颜色区分。
-- `shotCount` / `durationSec` 目前恒为 0，镜头表还没建；前端按「>0 才显示」处理，接上镜头模块后不用改前端。
+- `shotCount` / `durationSec` 由镜头表现算：时长优先用主版本候选的真实片长，没有候选或探测不到时回退到镜头的计划时长。
 - 名称长度上限 80 字，描述 200 字，比例只接受 `16:9 / 9:16 / 1:1 / 4:3`，由后端强校验。
+
+镜头字段：`id / projectId / position / name / prompt / ratio / durationSec / note / takes / primaryTakeId / createdAt / updatedAt`。
+
+- `position` 从 1 连续排列，即成片顺序；拖拽卡片会整体重排。
+- 候选（Take）字段：`id / shotId / resourceId / resourceName / url / size / seed / note / isPrimary / durationSec / createdAt`。
+- 一个镜头同时只能有一个主版本，由 `takes(shot_id) WHERE is_primary = 1` 的部分唯一索引在库层兜住，不靠应用层自觉。
+- 候选指向资源 ID；资源被删除时候选随外键级联消失，后端会自动给失去主版本的镜头补一条最新的。
+- 这一版候选只能从已有视频资源里挑（例如编辑器截出来的片段）。ComfyUI 生成链路要等工作流模板模块，表里预留了 `seed`。
 
 资源字段：`id / projectId / name / kind / ext / mime / size / url / createdAt`，`kind` 为 `video | image | audio | text`。
 
@@ -173,7 +195,8 @@ curl -X POST http://127.0.0.1:8080/api/projects \
 
 1. **首页项目模块** —— SQLite 存储 + 列表 / 新建 / 编辑 / 删除 / 排序；
 2. **项目内「资源」子模块** —— 视频 / 图片 / 音频 / 文本上传落盘，按类型筛选、在线预览（视频可拖进度条、图片按原比例看大图）、下载、删除；路由 `#/p/<id>/resources`；
-3. **视频编辑器** —— 资源卡片上的铅笔图标进入，PR 式时间轴（尺标 / 胶片条 / 播放头 / 可拖入出点 / 逐帧步进 / 范围循环），三条产出：截取片段、抽取单帧、提取音频。
+3. **项目内「镜头」子模块** —— 镜头 CRUD、拖拽排序、候选版本管理（挂资源 / 切换主版本 / 移除候选）、计划时长与成片时长统计；路由 `#/p/<id>/shots`；
+4. **视频编辑器** —— 资源卡片上的铅笔图标进入，PR 式时间轴（尺标 / 胶片条 / 播放头 / 可拖入出点 / 逐帧步进 / 范围循环），三条产出：截取片段、抽取单帧、提取音频。
 
 编辑器的几个约定：
 
@@ -185,9 +208,11 @@ curl -X POST http://127.0.0.1:8080/api/projects \
 
 还没做，按依赖顺序：
 
-1. **镜头（Shot）与候选（Take）** —— 建 `shots` / `takes` 表，接 ComfyUI 提交与 WS 进度（资源作为镜头引用）；
-2. **工作流模板** —— 导入 API 格式 JSON + 字段映射（把节点参数映射成「提示词 / 比例 / 时长」）；
-3. **合成导出** —— 时间线排序 + ffmpeg 出片。
+1. **工作流模板** —— 导入 API 格式 JSON + 字段映射（把节点参数映射成「提示词 / 比例 / 时长」）；
+2. **生成链路** —— 镜头参数 + 模板 → ComfyUI `/prompt` 提交 → WS 进度 → 产物自动落成一条候选；
+3. **合成导出** —— 按镜头顺序取主版本 + ffmpeg 出片。
+
+镜头模块的边界：编排与候选管理已经可用，但「生成」按钮不存在 —— 没有工作流模板就没有可提交的参数，硬编码一个默认工作流只会制造假功能。
 
 编辑器的后续（按需要再做）：多段入出点拼一条时间线、转场、字幕轨、把时间轴缩放做进来。
-`/api/videos` 那套内存任务是最早期的脚手架，等镜头模块落地后删掉。
+`/api/videos` 那套内存任务是最早期的脚手架，等生成链路落地后删掉。

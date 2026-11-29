@@ -83,3 +83,47 @@ export interface EditJob {
   createdAt: string
   finishedAt: string
 }
+
+/** 候选：同一个镜头的一次完整产出，指向一条视频资源。主版本是候选上的标志位。 */
+export interface ShotTake {
+  id: number
+  shotId: number
+  resourceId: number
+  resourceName: string
+  /** 取文件地址，支持 Range */
+  url: string
+  size: number
+  seed: number | null
+  note: string
+  isPrimary: boolean
+  durationSec: number
+  createdAt: string
+}
+
+/** 镜头：成片的最小单位，position 决定成片顺序（从 1 连续排列）。 */
+export interface Shot {
+  id: number
+  projectId: number
+  position: number
+  name: string
+  prompt: string
+  ratio: Ratio
+  /** 计划时长；有了主版本后，项目总时长优先用候选的真实片长 */
+  durationSec: number
+  note: string
+  takes: ShotTake[]
+  /** 0 表示还没有主版本 */
+  primaryTakeId: number
+  createdAt: string
+  updatedAt: string
+}
+
+export interface CreateShotInput {
+  name: string
+  prompt?: string
+  ratio?: Ratio
+  durationSec?: number
+  note?: string
+}
+
+export type UpdateShotInput = Partial<CreateShotInput>

@@ -1,0 +1,583 @@
+package main
+
+import (
+	"database/sql"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+	"unicode/utf8"
+)
+
+// 镜头（Shot）是成片的最小编排单位，候选（Take）是同一镜头的多次产出。
+//
+// 为什么拆成两张表而不是「一个镜头一个视频」：
+//   - 一次生成不满意就覆盖上一个文件，用户几天内就会骂人；
+//   - 同一提示词/工作流下的多次抽卡只在 seed 和少量参数上不同，共享镜头参数更省事；
+//   - 主版本是候选上的标志位，切换不动文件，导出时才按镜头顺序取主版本。
+//
+// 这一版还没有 ComfyUI 生成链路（工作流模板模块未落地），候选只能从
+// 已有视频资源里挑（例如视频编辑器截出来的片段）。表结构按生成链路预留了 seed/note，
+// 接上工作流后只是多一条「生成完成后自动落一条 Take」的路径。
+type Shot struct {
+	ID            int64     `json:"id"`
+	ProjectID     int64     `json:"projectId"`
+	Position      int       `json:"position"`
+	Name          string    `json:"name"`
+	Prompt        string    `json:"prompt"`
+	Ratio         string    `json:"ratio"`
+	DurationSec   float64   `json:"durationSec"` // 计划时长，候选缺失时用于估算成片长度
+	Note          string    `json:"note"`
+	Takes         []Take    `json:"takes"`
+	PrimaryTakeID int64     `json:"primaryTakeId"` // 0 表示还没选主版本
+	CreatedAt     time.Time `json:"createdAt"`
+	UpdatedAt     time.Time `json:"updatedAt"`
+}
+
+type Take struct {
+	ID           int64     `json:"id"`
+	ShotID       int64     `json:"shotId"`
+	ResourceID   int64     `json:"resourceId"`
+	ResourceName string    `json:"resourceName"`
+	URL          string    `json:"url"`
+	Size         int64     `json:"size"`
+	Seed         *int64    `json:"seed"`
+	Note         string    `json:"note"`
+	IsPrimary    bool      `json:"isPrimary"`
+	DurationSec  float64   `json:"durationSec"`
+	CreatedAt    time.Time `json:"createdAt"`
+}
+
+var (
+	errShotNotFound = errors.New("镜头不存在")
+	errTakeNotFound = errors.New("候选不存在")
+)
+
+// shotInputError 只表示「用户输入不合法」，和数据库/系统错误区分开，
+// 前者回 400 并原样告诉用户，后者回 500 不泄漏内部信息。
+type shotInputError struct{ msg string }
+
+func (e shotInputError) Error() string { return e.msg }
+
+func badShotInput(format string, args ...any) error {
+	return shotInputError{msg: fmt.Sprintf(format, args...)}
+}
+
+const (
+	shotNameMaxLen   = 80
+	shotPromptMaxLen = 2000
+	shotNoteMaxLen   = 500
+	shotDurationMax  = 600
+)
+
+type shotStore struct {
+	db *sql.DB
+}
+
+func newShotStore(db *sql.DB) *shotStore {
+	return &shotStore{db: db}
+}
+
+const takeColumns = `
+	t.id, t.shot_id, s.project_id, t.resource_id, r.name, r.size, t.seed, t.note,
+	t.is_primary, t.duration_sec, t.created_at`
+
+// list 返回项目下的镜头（按 position 升序），候选一起带上。
+// 镜头数量在本地单机工具里不会大到需要分页，一次取全比让前端多次请求简单。
+func (s *shotStore) list(projectID int64) ([]Shot, error) {
+	rows, err := s.db.Query(`
+		SELECT id, project_id, position, name, prompt, ratio, duration_sec, note, created_at, updated_at
+		FROM shots WHERE project_id = ? ORDER BY position ASC, id ASC`, projectID)
+	if err != nil {
+		return nil, fmt.Errorf("查询镜头列表: %w", err)
+	}
+	defer rows.Close()
+
+	shots := make([]Shot, 0, 16)
+	index := make(map[int64]int, 16)
+	for rows.Next() {
+		sh, err := scanShot(rows)
+		if err != nil {
+			return nil, err
+		}
+		shots = append(shots, sh)
+		index[sh.ID] = len(shots) - 1
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+
+	takes, err := s.takesForProject(projectID)
+	if err != nil {
+		return nil, err
+	}
+	for _, t := range takes {
+		i, ok := index[t.ShotID]
+		if !ok {
+			continue
+		}
+		shots[i].Takes = append(shots[i].Takes, t)
+		if t.IsPrimary {
+			shots[i].PrimaryTakeID = t.ID
+		}
+	}
+	return shots, nil
+}
+
+func (s *shotStore) takesForProject(projectID int64) ([]Take, error) {
+	rows, err := s.db.Query(`
+		SELECT `+takeColumns+`
+		FROM takes t
+		JOIN resources r ON r.id = t.resource_id
+		JOIN shots s ON s.id = t.shot_id
+		WHERE s.project_id = ?
+		ORDER BY t.created_at ASC, t.id ASC`, projectID)
+	if err != nil {
+		return nil, fmt.Errorf("查询候选列表: %w", err)
+	}
+	defer rows.Close()
+
+	out := make([]Take, 0, 32)
+	for rows.Next() {
+		t, err := scanTake(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, t)
+	}
+	return out, rows.Err()
+}
+
+func (s *shotStore) get(projectID, shotID int64) (Shot, error) {
+	row := s.db.QueryRow(`
+		SELECT id, project_id, position, name, prompt, ratio, duration_sec, note, created_at, updated_at
+		FROM shots WHERE project_id = ? AND id = ?`, projectID, shotID)
+	sh, err := scanShot(row)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Shot{}, errShotNotFound
+	}
+	if err != nil {
+		return Shot{}, err
+	}
+
+	rows, err := s.db.Query(`
+		SELECT `+takeColumns+`
+		FROM takes t
+		JOIN resources r ON r.id = t.resource_id
+		JOIN shots s ON s.id = t.shot_id
+		WHERE t.shot_id = ? ORDER BY t.created_at ASC, t.id ASC`, shotID)
+	if err != nil {
+		return Shot{}, fmt.Errorf("查询候选: %w", err)
+	}
+	defer rows.Close()
+
+	sh.Takes = make([]Take, 0, 4)
+	for rows.Next() {
+		t, err := scanTake(rows)
+		if err != nil {
+			return Shot{}, err
+		}
+		sh.Takes = append(sh.Takes, t)
+		if t.IsPrimary {
+			sh.PrimaryTakeID = t.ID
+		}
+	}
+	return sh, rows.Err()
+}
+
+type shotInput struct {
+	Name        string  `json:"name"`
+	Prompt      string  `json:"prompt"`
+	Ratio       string  `json:"ratio"`
+	DurationSec float64 `json:"durationSec"`
+	Note        string  `json:"note"`
+}
+
+func (s *shotStore) create(projectID int64, in shotInput, defaultRatio string) (Shot, error) {
+	in, err := normalizeShotInput(in, defaultRatio)
+	if err != nil {
+		return Shot{}, err
+	}
+
+	var pos int
+	if err := s.db.QueryRow(
+		`SELECT COALESCE(MAX(position), 0) + 1 FROM shots WHERE project_id = ?`, projectID,
+	).Scan(&pos); err != nil {
+		return Shot{}, fmt.Errorf("计算镜头序号: %w", err)
+	}
+
+	now := time.Now().UTC().Format(timeLayout)
+	res, err := s.db.Exec(`
+		INSERT INTO shots (project_id, position, name, prompt, ratio, duration_sec, note, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		projectID, pos, in.Name, in.Prompt, in.Ratio, in.DurationSec, in.Note, now, now)
+	if err != nil {
+		return Shot{}, fmt.Errorf("创建镜头: %w", err)
+	}
+	id, err := res.LastInsertId()
+	if err != nil {
+		return Shot{}, fmt.Errorf("读取镜头 ID: %w", err)
+	}
+	s.touchProject(projectID)
+	return s.get(projectID, id)
+}
+
+// shotPatch 是「未提供 = 不改」的语义，用指针区分空字符串和没传。
+type shotPatch struct {
+	Name        *string  `json:"name"`
+	Prompt      *string  `json:"prompt"`
+	Ratio       *string  `json:"ratio"`
+	DurationSec *float64 `json:"durationSec"`
+	Note        *string  `json:"note"`
+}
+
+func (s *shotStore) update(projectID, shotID int64, p shotPatch) (Shot, error) {
+	cur, err := s.get(projectID, shotID)
+	if err != nil {
+		return Shot{}, err
+	}
+
+	in := shotInput{
+		Name:        cur.Name,
+		Prompt:      cur.Prompt,
+		Ratio:       cur.Ratio,
+		DurationSec: cur.DurationSec,
+		Note:        cur.Note,
+	}
+	if p.Name != nil {
+		in.Name = *p.Name
+	}
+	if p.Prompt != nil {
+		in.Prompt = *p.Prompt
+	}
+	if p.Ratio != nil {
+		in.Ratio = *p.Ratio
+	}
+	if p.DurationSec != nil {
+		in.DurationSec = *p.DurationSec
+	}
+	if p.Note != nil {
+		in.Note = *p.Note
+	}
+	in, err = normalizeShotInput(in, cur.Ratio)
+	if err != nil {
+		return Shot{}, err
+	}
+
+	if _, err := s.db.Exec(`
+		UPDATE shots SET name = ?, prompt = ?, ratio = ?, duration_sec = ?, note = ?, updated_at = ?
+		WHERE project_id = ? AND id = ?`,
+		in.Name, in.Prompt, in.Ratio, in.DurationSec, in.Note,
+		time.Now().UTC().Format(timeLayout), projectID, shotID); err != nil {
+		return Shot{}, fmt.Errorf("更新镜头: %w", err)
+	}
+	s.touchProject(projectID)
+	return s.get(projectID, shotID)
+}
+
+func (s *shotStore) delete(projectID, shotID int64) error {
+	res, err := s.db.Exec(`DELETE FROM shots WHERE project_id = ? AND id = ?`, projectID, shotID)
+	if err != nil {
+		return fmt.Errorf("删除镜头: %w", err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("删除镜头: %w", err)
+	}
+	if n == 0 {
+		return errShotNotFound
+	}
+	if err := s.compact(projectID); err != nil {
+		return err
+	}
+	s.touchProject(projectID)
+	return nil
+}
+
+// reorder 接受完整的镜头 ID 顺序。要求集合完全一致，
+// 免得前端拿着过期列表把别的镜头挤掉。
+func (s *shotStore) reorder(projectID int64, ids []int64) error {
+	cur, err := s.list(projectID)
+	if err != nil {
+		return err
+	}
+	if len(ids) != len(cur) {
+		return badShotInput("镜头顺序与当前列表不一致，请刷新后重试")
+	}
+	want := make(map[int64]bool, len(cur))
+	for _, sh := range cur {
+		want[sh.ID] = true
+	}
+	seen := make(map[int64]bool, len(ids))
+	for _, id := range ids {
+		if !want[id] || seen[id] {
+			return badShotInput("镜头顺序与当前列表不一致，请刷新后重试")
+		}
+		seen[id] = true
+	}
+
+	tx, err := s.db.Begin()
+	if err != nil {
+		return fmt.Errorf("更新镜头顺序: %w", err)
+	}
+	defer tx.Rollback()
+
+	now := time.Now().UTC().Format(timeLayout)
+	for i, id := range ids {
+		if _, err := tx.Exec(
+			`UPDATE shots SET position = ?, updated_at = ? WHERE project_id = ? AND id = ?`,
+			i+1, now, projectID, id); err != nil {
+			return fmt.Errorf("更新镜头顺序: %w", err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("更新镜头顺序: %w", err)
+	}
+	s.touchProject(projectID)
+	return nil
+}
+
+// compact 把 position 重排成 1..n。删镜头后不重排的话，界面会出现 SH03 后面直接 SH07。
+func (s *shotStore) compact(projectID int64) error {
+	rows, err := s.db.Query(
+		`SELECT id FROM shots WHERE project_id = ? ORDER BY position ASC, id ASC`, projectID)
+	if err != nil {
+		return fmt.Errorf("重排镜头序号: %w", err)
+	}
+	defer rows.Close()
+
+	ids := make([]int64, 0, 16)
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return err
+		}
+		ids = append(ids, id)
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+
+	for i, id := range ids {
+		if _, err := s.db.Exec(`UPDATE shots SET position = ? WHERE id = ?`, i+1, id); err != nil {
+			return fmt.Errorf("重排镜头序号: %w", err)
+		}
+	}
+	return nil
+}
+
+// addTake 把一条视频资源挂成镜头的候选。第一条自动成为主版本。
+func (s *shotStore) addTake(projectID, shotID, resourceID int64, seed *int64, note string, durationSec float64) (Shot, error) {
+	if _, err := s.get(projectID, shotID); err != nil {
+		return Shot{}, err
+	}
+
+	var kind string
+	if err := s.db.QueryRow(
+		`SELECT kind FROM resources WHERE project_id = ? AND id = ?`, projectID, resourceID,
+	).Scan(&kind); errors.Is(err, sql.ErrNoRows) {
+		return Shot{}, errResourceNotFound
+	} else if err != nil {
+		return Shot{}, fmt.Errorf("查询资源: %w", err)
+	}
+	if kind != kindVideo {
+		return Shot{}, badShotInput("只有视频资源能作为镜头候选")
+	}
+
+	note = strings.TrimSpace(note)
+	if utf8.RuneCountInString(note) > shotNoteMaxLen {
+		return Shot{}, badShotInput("候选备注不能超过 %d 字", shotNoteMaxLen)
+	}
+	if durationSec < 0 || durationSec > 24*3600 {
+		durationSec = 0
+	}
+
+	var dup int
+	if err := s.db.QueryRow(
+		`SELECT COUNT(*) FROM takes WHERE shot_id = ? AND resource_id = ?`, shotID, resourceID,
+	).Scan(&dup); err != nil {
+		return Shot{}, fmt.Errorf("检查重复候选: %w", err)
+	}
+	if dup > 0 {
+		return Shot{}, badShotInput("这个视频已经是该镜头的候选了")
+	}
+
+	var primary int
+	if err := s.db.QueryRow(
+		`SELECT COUNT(*) FROM takes WHERE shot_id = ? AND is_primary = 1`, shotID,
+	).Scan(&primary); err != nil {
+		return Shot{}, fmt.Errorf("检查主版本: %w", err)
+	}
+	isPrimary := 0
+	if primary == 0 {
+		isPrimary = 1
+	}
+
+	if _, err := s.db.Exec(`
+		INSERT INTO takes (shot_id, resource_id, seed, note, is_primary, duration_sec, created_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		shotID, resourceID, seed, note, isPrimary, durationSec,
+		time.Now().UTC().Format(timeLayout)); err != nil {
+		return Shot{}, fmt.Errorf("保存候选: %w", err)
+	}
+	s.touchShot(projectID, shotID)
+	s.touchProject(projectID)
+	return s.get(projectID, shotID)
+}
+
+func (s *shotStore) deleteTake(projectID, shotID, takeID int64) (Shot, error) {
+	var isPrimary int
+	if err := s.db.QueryRow(`
+		SELECT t.is_primary FROM takes t JOIN shots s ON s.id = t.shot_id
+		WHERE s.project_id = ? AND s.id = ? AND t.id = ?`,
+		projectID, shotID, takeID).Scan(&isPrimary); errors.Is(err, sql.ErrNoRows) {
+		return Shot{}, errTakeNotFound
+	} else if err != nil {
+		return Shot{}, fmt.Errorf("查询候选: %w", err)
+	}
+
+	if _, err := s.db.Exec(`DELETE FROM takes WHERE id = ? AND shot_id = ?`, takeID, shotID); err != nil {
+		return Shot{}, fmt.Errorf("删除候选: %w", err)
+	}
+
+	// 删掉的是主版本，就把最新的候选顶上，别让镜头退回「没有主版本」。
+	if isPrimary == 1 {
+		if _, err := s.db.Exec(`
+			UPDATE takes SET is_primary = 1 WHERE id = (
+				SELECT id FROM takes WHERE shot_id = ? ORDER BY created_at DESC, id DESC LIMIT 1
+			)`, shotID); err != nil {
+			return Shot{}, fmt.Errorf("重选主版本: %w", err)
+		}
+	}
+	s.touchShot(projectID, shotID)
+	s.touchProject(projectID)
+	return s.get(projectID, shotID)
+}
+
+func (s *shotStore) setPrimary(projectID, shotID, takeID int64) (Shot, error) {
+	var exists int
+	if err := s.db.QueryRow(`
+		SELECT COUNT(*) FROM takes t JOIN shots s ON s.id = t.shot_id
+		WHERE s.project_id = ? AND s.id = ? AND t.id = ?`,
+		projectID, shotID, takeID).Scan(&exists); err != nil {
+		return Shot{}, fmt.Errorf("查询候选: %w", err)
+	}
+	if exists == 0 {
+		return Shot{}, errTakeNotFound
+	}
+
+	tx, err := s.db.Begin()
+	if err != nil {
+		return Shot{}, fmt.Errorf("切换主版本: %w", err)
+	}
+	defer tx.Rollback()
+
+	// 先清后设：部分唯一索引不允许同一镜头出现两个主版本。
+	if _, err := tx.Exec(`UPDATE takes SET is_primary = 0 WHERE shot_id = ?`, shotID); err != nil {
+		return Shot{}, fmt.Errorf("切换主版本: %w", err)
+	}
+	if _, err := tx.Exec(`UPDATE takes SET is_primary = 1 WHERE id = ? AND shot_id = ?`, takeID, shotID); err != nil {
+		return Shot{}, fmt.Errorf("切换主版本: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return Shot{}, fmt.Errorf("切换主版本: %w", err)
+	}
+	s.touchShot(projectID, shotID)
+	s.touchProject(projectID)
+	return s.get(projectID, shotID)
+}
+
+// reconcile 在资源被删除后调用：引用它的候选已被级联清掉，
+// 这里给失去主版本的镜头补一个新的，避免界面出现「有候选但没主版本」。
+func (s *shotStore) reconcile(projectID int64) {
+	if _, err := s.db.Exec(`
+		UPDATE takes SET is_primary = 1 WHERE id IN (
+			SELECT latest.id FROM shots s
+			JOIN takes latest ON latest.id = (
+				SELECT t2.id FROM takes t2 WHERE t2.shot_id = s.id
+				ORDER BY t2.created_at DESC, t2.id DESC LIMIT 1
+			)
+			WHERE s.project_id = ?
+			  AND NOT EXISTS (SELECT 1 FROM takes t3 WHERE t3.shot_id = s.id AND t3.is_primary = 1)
+		)`, projectID); err != nil {
+		logServerError("补齐镜头主版本", err)
+	}
+}
+
+func (s *shotStore) touchShot(projectID, shotID int64) {
+	if _, err := s.db.Exec(
+		`UPDATE shots SET updated_at = ? WHERE project_id = ? AND id = ?`,
+		time.Now().UTC().Format(timeLayout), projectID, shotID); err != nil {
+		logServerError("更新镜头时间", err)
+	}
+}
+
+// touchProject 让项目列表的「最近更新」跟着镜头变化走，否则改完镜头首页还是旧时间。
+func (s *shotStore) touchProject(projectID int64) {
+	if _, err := s.db.Exec(
+		`UPDATE projects SET updated_at = ? WHERE id = ?`,
+		time.Now().UTC().Format(timeLayout), projectID); err != nil {
+		logServerError("更新项目时间", err)
+	}
+}
+
+func normalizeShotInput(in shotInput, defaultRatio string) (shotInput, error) {
+	in.Name = strings.TrimSpace(in.Name)
+	if in.Name == "" {
+		return in, badShotInput("镜头名称不能为空")
+	}
+	if utf8.RuneCountInString(in.Name) > shotNameMaxLen {
+		return in, badShotInput("镜头名称不能超过 %d 字", shotNameMaxLen)
+	}
+	in.Prompt = strings.TrimSpace(in.Prompt)
+	if utf8.RuneCountInString(in.Prompt) > shotPromptMaxLen {
+		return in, badShotInput("提示词不能超过 %d 字", shotPromptMaxLen)
+	}
+	in.Note = strings.TrimSpace(in.Note)
+	if utf8.RuneCountInString(in.Note) > shotNoteMaxLen {
+		return in, badShotInput("备注不能超过 %d 字", shotNoteMaxLen)
+	}
+	if !allowedRatios[in.Ratio] {
+		in.Ratio = defaultRatio
+	}
+	if !allowedRatios[in.Ratio] {
+		in.Ratio = "16:9"
+	}
+	if in.DurationSec < 0 || in.DurationSec > shotDurationMax {
+		return in, badShotInput("计划时长只接受 0 ~ %d 秒", shotDurationMax)
+	}
+	return in, nil
+}
+
+func scanShot(sc scanner) (Shot, error) {
+	var sh Shot
+	var created, updated string
+	if err := sc.Scan(&sh.ID, &sh.ProjectID, &sh.Position, &sh.Name, &sh.Prompt,
+		&sh.Ratio, &sh.DurationSec, &sh.Note, &created, &updated); err != nil {
+		return Shot{}, err
+	}
+	sh.Takes = []Take{}
+	sh.CreatedAt = parseTime(created)
+	sh.UpdatedAt = parseTime(updated)
+	return sh, nil
+}
+
+func scanTake(sc scanner) (Take, error) {
+	var t Take
+	var projectID int64
+	var seed sql.NullInt64
+	var primary int
+	var created string
+	if err := sc.Scan(&t.ID, &t.ShotID, &projectID, &t.ResourceID, &t.ResourceName,
+		&t.Size, &seed, &t.Note, &primary, &t.DurationSec, &created); err != nil {
+		return Take{}, err
+	}
+	if seed.Valid {
+		v := seed.Int64
+		t.Seed = &v
+	}
+	t.IsPrimary = primary == 1
+	t.URL = fmt.Sprintf("/api/projects/%d/resources/%d/file", projectID, t.ResourceID)
+	t.CreatedAt = parseTime(created)
+	return t, nil
+}

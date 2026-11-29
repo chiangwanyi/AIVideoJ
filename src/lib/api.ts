@@ -6,6 +6,9 @@ import type {
   ProjectSort,
   Resource,
   ResourceUploadResult,
+  Shot,
+  CreateShotInput,
+  UpdateShotInput,
   UpdateProjectInput,
 } from './types'
 
@@ -123,6 +126,62 @@ export const api = {
 
   getJob(id: string): Promise<EditJob> {
     return request<EditJob>(`/api/jobs/${id}`)
+  },
+
+  /* ---------- 镜头与候选 ---------- */
+
+  async listShots(projectId: number): Promise<Shot[]> {
+    const data = await request<{ items: Shot[] }>(`/api/projects/${projectId}/shots`)
+    return data.items ?? []
+  },
+
+  createShot(projectId: number, input: CreateShotInput): Promise<Shot> {
+    return request<Shot>(`/api/projects/${projectId}/shots`, {
+      method: 'POST',
+      body: JSON.stringify(input),
+    })
+  },
+
+  updateShot(projectId: number, shotId: number, patch: UpdateShotInput): Promise<Shot> {
+    return request<Shot>(`/api/projects/${projectId}/shots/${shotId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(patch),
+    })
+  },
+
+  deleteShot(projectId: number, shotId: number): Promise<void> {
+    return request<void>(`/api/projects/${projectId}/shots/${shotId}`, { method: 'DELETE' })
+  },
+
+  async reorderShots(projectId: number, ids: number[]): Promise<Shot[]> {
+    const data = await request<{ items: Shot[] }>(`/api/projects/${projectId}/shots/reorder`, {
+      method: 'POST',
+      body: JSON.stringify({ ids }),
+    })
+    return data.items ?? []
+  },
+
+  addShotTake(
+    projectId: number,
+    shotId: number,
+    input: { resourceId: number; seed?: number | null; note?: string },
+  ): Promise<Shot> {
+    return request<Shot>(`/api/projects/${projectId}/shots/${shotId}/takes`, {
+      method: 'POST',
+      body: JSON.stringify(input),
+    })
+  },
+
+  deleteShotTake(projectId: number, shotId: number, takeId: number): Promise<Shot> {
+    return request<Shot>(`/api/projects/${projectId}/shots/${shotId}/takes/${takeId}`, {
+      method: 'DELETE',
+    })
+  },
+
+  setPrimaryTake(projectId: number, shotId: number, takeId: number): Promise<Shot> {
+    return request<Shot>(`/api/projects/${projectId}/shots/${shotId}/takes/${takeId}/primary`, {
+      method: 'POST',
+    })
   },
 }
 

@@ -14,6 +14,7 @@ type server struct {
 	db        *sql.DB
 	projects  *projectStore
 	resources *resourceStore
+	shots     *shotStore
 	tasks     *taskStore
 	jobs      *jobStore
 }
@@ -61,6 +62,7 @@ func main() {
 		db:        db,
 		projects:  newProjectStore(db),
 		resources: newResourceStore(db, resDir),
+		shots:     newShotStore(db),
 		tasks:     newTaskStore(),
 		jobs:      newJobStore(),
 	}
@@ -89,6 +91,16 @@ func main() {
 	mux.HandleFunc("POST /api/projects/{id}/resources/{rid}/frame", s.frameResource)
 	mux.HandleFunc("POST /api/projects/{id}/resources/{rid}/audio", s.audioResource)
 	mux.HandleFunc("GET /api/jobs/{jid}", s.getJob)
+
+	// 镜头与候选：镜头排序即成片顺序，候选是同一镜头的多个版本
+	mux.HandleFunc("GET /api/projects/{id}/shots", s.listShots)
+	mux.HandleFunc("POST /api/projects/{id}/shots", s.createShot)
+	mux.HandleFunc("POST /api/projects/{id}/shots/reorder", s.reorderShots)
+	mux.HandleFunc("PATCH /api/projects/{id}/shots/{sid}", s.updateShot)
+	mux.HandleFunc("DELETE /api/projects/{id}/shots/{sid}", s.deleteShot)
+	mux.HandleFunc("POST /api/projects/{id}/shots/{sid}/takes", s.addShotTake)
+	mux.HandleFunc("DELETE /api/projects/{id}/shots/{sid}/takes/{tid}", s.deleteShotTake)
+	mux.HandleFunc("POST /api/projects/{id}/shots/{sid}/takes/{tid}/primary", s.setPrimaryTake)
 
 	// 早期演示任务，等 ComfyUI 接入后替换
 	mux.HandleFunc("GET /api/videos", s.listTasks)
