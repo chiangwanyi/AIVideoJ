@@ -30,6 +30,9 @@ data/
 *.db-wal
 *.db-shm
 
+# Agent 本地工作区（记忆、会话数据，不入库）
+.workbuddy/
+
 # 编辑器 / 系统
 .vscode/*
 !.vscode/extensions.json

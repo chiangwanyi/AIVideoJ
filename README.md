@@ -106,7 +106,9 @@ SQLite 文件默认在 `data/aivideoj.db`（可用 `AIVIDEOJ_DB` 覆盖）。`pn
 
 ## 启动
 
-需要 Node 20+、pnpm、Go 1.26+（`modernc.org/sqlite` 要求）。**构建和运行请在 Linux / WSL2 / Git Bash 下进行**，不要用 cmd。
+需要 Node 20+、pnpm、Go 1.26+（`modernc.org/sqlite` 要求）。
+
+> **平台限定：本项目只在 WSL2 / Linux / macOS 上编译和运行。** 不支持 Windows 原生环境（cmd、PowerShell、Git Bash、MSYS2 都算原生），也不提供 Windows 构建脚本或 `.exe` 产物。在 Windows 上请在 WSL2 里操作。
 
 视频编辑功能另外需要 `ffmpeg` 与 `ffprobe` 在 PATH 上；装在别处时用 `AIVIDEOJ_FFMPEG` / `AIVIDEOJ_FFPROBE` 指路径。没装也能启动，只是打开编辑器会明确报「找不到 ffmpeg」。
 
