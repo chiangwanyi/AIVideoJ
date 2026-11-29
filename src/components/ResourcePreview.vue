@@ -55,7 +55,7 @@ onUnmounted(() => document.removeEventListener('keydown', onKey))
     <Transition name="fade">
       <div
         v-if="open && resource"
-        class="fixed inset-0 z-40 bg-zinc-950/80 backdrop-blur-[2px]"
+        class="fixed inset-0 z-40 bg-canvas/80 backdrop-blur-[2px]"
         @click="emit('close')"
       />
     </Transition>
@@ -63,24 +63,24 @@ onUnmounted(() => document.removeEventListener('keydown', onKey))
     <Transition name="fade">
       <div
         v-if="open && resource"
-        class="fixed left-1/2 top-1/2 z-50 -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-xl border border-white/12 bg-zinc-900 shadow-[0_30px_90px_-20px_rgba(0,0,0,.95)]"
+        class="fixed left-1/2 top-1/2 z-50 -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-xl border border-line bg-panel shadow-[0_30px_90px_-20px_rgba(0,0,0,.95)]"
         :class="panelWidth"
         role="dialog"
         aria-modal="true"
       >
-        <div class="flex items-center gap-2 border-b border-white/[0.07] px-4 py-2.5">
-          <span class="rounded border border-white/12 bg-white/[0.04] px-1.5 py-px text-[10px] text-zinc-400">
+        <div class="flex items-center gap-2 border-b border-line px-4 py-2.5">
+          <span class="rounded border border-line bg-soft px-1.5 py-px text-[10px] text-fg-muted">
             {{ kindLabel(resource.kind) }}
           </span>
-          <p :title="resource.name" class="min-w-0 truncate text-[12.5px] text-zinc-100">
+          <p :title="resource.name" class="min-w-0 truncate text-[12.5px] text-fg">
             {{ resource.name }}
           </p>
-          <span class="shrink-0 font-mono text-[10.5px] text-zinc-500">{{ formatBytes(resource.size) }}</span>
+          <span class="shrink-0 font-mono text-[10.5px] text-fg-subtle">{{ formatBytes(resource.size) }}</span>
 
           <div class="ml-auto flex items-center gap-1">
             <a
               :href="`${resource.url}?download=1`"
-              class="grid size-6 place-items-center rounded-md text-zinc-500 transition hover:bg-white/5 hover:text-zinc-200"
+              class="grid size-6 place-items-center rounded-md text-fg-subtle transition hover:bg-soft hover:text-fg"
               title="下载到本地"
             >
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
@@ -89,7 +89,7 @@ onUnmounted(() => document.removeEventListener('keydown', onKey))
             </a>
             <button
               type="button"
-              class="grid size-6 place-items-center rounded-md text-zinc-500 transition hover:bg-white/5 hover:text-zinc-200"
+              class="grid size-6 place-items-center rounded-md text-fg-subtle transition hover:bg-soft hover:text-fg"
               aria-label="关闭"
               @click="emit('close')"
             >
@@ -133,16 +133,16 @@ onUnmounted(() => document.removeEventListener('keydown', onKey))
           </div>
 
           <div v-else class="px-4 py-3">
-            <p v-if="textLoading" class="py-6 text-center text-[12px] text-zinc-500">读取中…</p>
+            <p v-if="textLoading" class="py-6 text-center text-[12px] text-fg-subtle">读取中…</p>
             <p
               v-else-if="textError"
-              class="rounded-md border border-rose-500/30 bg-rose-500/10 px-2.5 py-1.5 text-[11.5px] text-rose-300"
+              class="rounded-md border border-rose-500/30 bg-rose-500/10 px-2.5 py-1.5 text-[11.5px] text-danger"
             >
               {{ textError }}
             </p>
             <pre
               v-else
-              class="max-h-[62vh] overflow-auto whitespace-pre-wrap break-words rounded-lg border border-white/[0.07] bg-zinc-950/70 p-3 font-mono text-[11.5px] leading-relaxed text-zinc-300"
+              class="max-h-[62vh] overflow-auto whitespace-pre-wrap break-words rounded-lg border border-line bg-canvas/70 p-3 font-mono text-[11.5px] leading-relaxed text-fg-body"
             >{{ text }}</pre>
           </div>
         </div>

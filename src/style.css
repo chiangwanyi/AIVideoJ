@@ -4,6 +4,104 @@
   --font-sans: ui-sans-serif, system-ui, "PingFang SC", "Noto Sans SC", sans-serif;
 }
 
+/*
+ * 主题语义色板。
+ * 组件里只用 bg-canvas / text-fg-muted / border-line 这类语义类，
+ * 具体色值全部收敛到这里，切主题只改 :root 上的变量。
+ * 新增 UI 时不要再写 bg-zinc-900 这种直接色值，否则浅色主题会漏掉。
+ */
+:root,
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  --c-canvas: #09090b;
+  --c-panel: #18181b;
+  --c-raised: #27272a;
+
+  --c-soft: rgb(255 255 255 / 0.05);
+  --c-soft-strong: rgb(255 255 255 / 0.1);
+
+  --c-line: rgb(255 255 255 / 0.09);
+  --c-line-strong: rgb(255 255 255 / 0.16);
+
+  --c-fg: #f4f4f5;
+  --c-fg-body: #d4d4d8;
+  --c-fg-muted: #a1a1aa;
+  --c-fg-subtle: #71717a;
+  --c-fg-faint: #52525b;
+
+  --c-brand: #a78bfa;
+  --c-danger: #fda4af;
+  --c-success: #6ee7b7;
+  --c-warning: #fcd34d;
+
+  --c-success-soft: rgb(2 44 34 / 0.7);
+  --c-warning-soft: rgb(69 26 3 / 0.7);
+  --c-danger-soft: rgb(76 5 25 / 0.45);
+
+  --c-scroll-thumb: #2a2a33;
+  --c-scroll-thumb-hover: #3f3f46;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+
+  --c-canvas: #f4f4f6;
+  --c-panel: #ffffff;
+  --c-raised: #ececf0;
+
+  --c-soft: rgb(9 9 11 / 0.045);
+  --c-soft-strong: rgb(9 9 11 / 0.085);
+
+  --c-line: rgb(9 9 11 / 0.1);
+  --c-line-strong: rgb(9 9 11 / 0.17);
+
+  --c-fg: #18181b;
+  --c-fg-body: #3f3f46;
+  --c-fg-muted: #52525b;
+  --c-fg-subtle: #71717a;
+  --c-fg-faint: #a1a1aa;
+
+  --c-brand: #6d28d9;
+  --c-danger: #be123c;
+  --c-success: #047857;
+  --c-warning: #b45309;
+
+  --c-success-soft: #ecfdf5;
+  --c-warning-soft: #fffbeb;
+  --c-danger-soft: #fff1f2;
+
+  --c-scroll-thumb: #d4d4d8;
+  --c-scroll-thumb-hover: #bcbcc4;
+}
+
+@theme inline {
+  --color-canvas: var(--c-canvas);
+  --color-panel: var(--c-panel);
+  --color-raised: var(--c-raised);
+
+  --color-soft: var(--c-soft);
+  --color-soft-strong: var(--c-soft-strong);
+
+  --color-line: var(--c-line);
+  --color-line-strong: var(--c-line-strong);
+
+  --color-fg: var(--c-fg);
+  --color-fg-body: var(--c-fg-body);
+  --color-fg-muted: var(--c-fg-muted);
+  --color-fg-subtle: var(--c-fg-subtle);
+  --color-fg-faint: var(--c-fg-faint);
+
+  --color-brand: var(--c-brand);
+  --color-danger: var(--c-danger);
+  --color-success: var(--c-success);
+  --color-warning: var(--c-warning);
+
+  --color-success-soft: var(--c-success-soft);
+  --color-warning-soft: var(--c-warning-soft);
+  --color-danger-soft: var(--c-danger-soft);
+}
+
 html,
 body,
 #app {
@@ -12,8 +110,8 @@ body,
 
 body {
   margin: 0;
-  background-color: #09090b; /* zinc-950，与设计稿一致 */
-  color: #f4f4f5;
+  background-color: var(--c-canvas);
+  color: var(--c-fg);
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
 }
@@ -23,9 +121,12 @@ body {
   height: 9px;
 }
 ::-webkit-scrollbar-thumb {
-  background: #2a2a33;
+  background: var(--c-scroll-thumb);
   border-radius: 8px;
-  border: 2px solid #09090b;
+  border: 2px solid var(--c-canvas);
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--c-scroll-thumb-hover);
 }
 ::-webkit-scrollbar-track {
   background: transparent;

@@ -347,12 +347,12 @@ const placeholderName = computed(() => {
 <template>
   <Teleport to="body">
     <Transition name="fade">
-      <div v-if="open && resource" class="fixed inset-0 z-40 flex flex-col bg-zinc-950" role="dialog" aria-modal="true">
+      <div v-if="open && resource" class="fixed inset-0 z-40 flex flex-col bg-canvas" role="dialog" aria-modal="true">
         <!-- 顶栏 -->
-        <header class="flex h-[52px] shrink-0 items-center gap-3 border-b border-white/[0.07] px-4">
+        <header class="flex h-[52px] shrink-0 items-center gap-3 border-b border-line px-4">
           <button
             type="button"
-            class="inline-flex h-[28px] items-center gap-1.5 rounded-lg border border-white/10 bg-zinc-900 px-2.5 text-[12px] text-zinc-300 transition hover:bg-zinc-800 disabled:opacity-40"
+            class="inline-flex h-[28px] items-center gap-1.5 rounded-lg border border-line bg-panel px-2.5 text-[12px] text-fg-body transition hover:bg-raised disabled:opacity-40"
             :disabled="busy"
             :title="busy ? '任务进行中，先等它跑完' : '返回资源列表（Esc）'"
             @click="close"
@@ -363,19 +363,19 @@ const placeholderName = computed(() => {
             退出
           </button>
 
-          <span class="rounded border border-violet-500/40 bg-violet-500/10 px-1.5 py-px text-[10px] text-violet-300">编辑器</span>
-          <p :title="resource.name" class="min-w-0 truncate text-[12.5px] text-zinc-100">{{ resource.name }}</p>
-          <span class="shrink-0 rounded border border-white/10 bg-white/[0.03] px-1.5 py-px text-[10px] text-zinc-500">
+          <span class="rounded border border-violet-500/40 bg-violet-500/10 px-1.5 py-px text-[10px] text-brand">编辑器</span>
+          <p :title="resource.name" class="min-w-0 truncate text-[12.5px] text-fg">{{ resource.name }}</p>
+          <span class="shrink-0 rounded border border-line bg-soft px-1.5 py-px text-[10px] text-fg-subtle">
             {{ kindLabel(resource.kind) }}
           </span>
 
-          <div class="ml-auto flex items-center gap-3 font-mono text-[10.5px] text-zinc-500">
+          <div class="ml-auto flex items-center gap-3 font-mono text-[10.5px] text-fg-subtle">
             <span>{{ resolutionText }}</span>
-            <i class="h-2.5 w-px bg-white/10" />
+            <i class="h-2.5 w-px bg-soft-strong" />
             <span>{{ info ? info.fps.toFixed(2) : '—' }} fps</span>
-            <i class="h-2.5 w-px bg-white/10" />
+            <i class="h-2.5 w-px bg-soft-strong" />
             <span>{{ codecText }}</span>
-            <i class="h-2.5 w-px bg-white/10" />
+            <i class="h-2.5 w-px bg-soft-strong" />
             <span>{{ formatBytes(resource.size) }}</span>
           </div>
         </header>
@@ -398,28 +398,28 @@ const placeholderName = computed(() => {
 
               <div
                 v-if="loading"
-                class="absolute inset-0 grid place-items-center bg-zinc-950/70 text-[12px] text-zinc-400"
+                class="absolute inset-0 grid place-items-center bg-canvas/70 text-[12px] text-fg-muted"
               >
                 正在读取媒体信息…
               </div>
 
               <div
                 v-else-if="loadError"
-                class="absolute inset-0 grid place-items-center bg-zinc-950/85 px-8"
+                class="absolute inset-0 grid place-items-center bg-canvas/85 px-8"
               >
                 <div class="max-w-[420px] text-center">
-                  <p class="text-[13px] text-zinc-200">这个视频打不开编辑器</p>
-                  <p class="mt-2 rounded-lg border border-rose-500/30 bg-rose-500/[0.08] px-3 py-2 text-left text-[11.5px] leading-relaxed text-rose-300">
+                  <p class="text-[13px] text-fg">这个视频打不开编辑器</p>
+                  <p class="mt-2 rounded-lg border border-rose-500/30 bg-rose-500/[0.08] px-3 py-2 text-left text-[11.5px] leading-relaxed text-danger">
                     {{ loadError }}
                   </p>
-                  <p class="mt-2 text-[11px] leading-relaxed text-zinc-500">
+                  <p class="mt-2 text-[11px] leading-relaxed text-fg-subtle">
                     编辑功能依赖服务端的 ffmpeg / ffprobe。装好后重启服务即可，或用
-                    <span class="font-mono text-zinc-400">AIVIDEOJ_FFMPEG</span> /
-                    <span class="font-mono text-zinc-400">AIVIDEOJ_FFPROBE</span> 指定二进制路径。
+                    <span class="font-mono text-fg-muted">AIVIDEOJ_FFMPEG</span> /
+                    <span class="font-mono text-fg-muted">AIVIDEOJ_FFPROBE</span> 指定二进制路径。
                   </p>
                   <button
                     type="button"
-                    class="mt-3 inline-flex h-[28px] items-center rounded-lg border border-white/10 bg-zinc-800/70 px-3 text-[12px] text-zinc-200 transition hover:bg-zinc-800"
+                    class="mt-3 inline-flex h-[28px] items-center rounded-lg border border-line bg-raised/70 px-3 text-[12px] text-fg transition hover:bg-raised"
                     @click="load"
                   >
                     重试
@@ -429,7 +429,7 @@ const placeholderName = computed(() => {
             </div>
 
             <!-- 传输控制 -->
-            <div class="flex shrink-0 flex-wrap items-center gap-2 border-t border-white/[0.06] px-4 py-2">
+            <div class="flex shrink-0 flex-wrap items-center gap-2 border-t border-line px-4 py-2">
               <button
                 type="button"
                 class="grid size-[30px] place-items-center rounded-lg bg-violet-600 text-white transition hover:bg-violet-500"
@@ -446,7 +446,7 @@ const placeholderName = computed(() => {
 
               <button
                 type="button"
-                class="grid size-[26px] place-items-center rounded-md text-zinc-400 transition hover:bg-white/5 hover:text-zinc-100"
+                class="grid size-[26px] place-items-center rounded-md text-fg-muted transition hover:bg-soft hover:text-fg"
                 title="上一帧（←）"
                 @click="stepFrame(-1)"
               >
@@ -456,7 +456,7 @@ const placeholderName = computed(() => {
               </button>
               <button
                 type="button"
-                class="grid size-[26px] place-items-center rounded-md text-zinc-400 transition hover:bg-white/5 hover:text-zinc-100"
+                class="grid size-[26px] place-items-center rounded-md text-fg-muted transition hover:bg-soft hover:text-fg"
                 title="下一帧（→）"
                 @click="stepFrame(1)"
               >
@@ -466,46 +466,46 @@ const placeholderName = computed(() => {
               </button>
 
               <div class="ml-1 flex items-baseline gap-1.5 font-mono">
-                <span class="text-[13px] text-zinc-100">{{ formatTimecode(current) }}</span>
-                <span class="text-[11px] text-zinc-600">/ {{ formatTimecode(duration) }}</span>
+                <span class="text-[13px] text-fg">{{ formatTimecode(current) }}</span>
+                <span class="text-[11px] text-fg-subtle">/ {{ formatTimecode(duration) }}</span>
               </div>
 
-              <div class="mx-1 h-4 w-px bg-white/10" />
+              <div class="mx-1 h-4 w-px bg-soft-strong" />
 
               <button
                 type="button"
-                class="inline-flex h-[26px] items-center gap-1 rounded-md border border-white/10 px-2 text-[11.5px] text-zinc-300 transition hover:bg-white/5"
+                class="inline-flex h-[26px] items-center gap-1 rounded-md border border-line px-2 text-[11.5px] text-fg-body transition hover:bg-soft"
                 title="把当前帧设为入点（I）"
                 @click="markIn"
               >
                 设入点
-                <kbd class="rounded bg-white/10 px-1 font-mono text-[9.5px] text-zinc-400">I</kbd>
+                <kbd class="rounded bg-soft-strong px-1 font-mono text-[9.5px] text-fg-muted">I</kbd>
               </button>
               <button
                 type="button"
-                class="inline-flex h-[26px] items-center gap-1 rounded-md border border-white/10 px-2 text-[11.5px] text-zinc-300 transition hover:bg-white/5"
+                class="inline-flex h-[26px] items-center gap-1 rounded-md border border-line px-2 text-[11.5px] text-fg-body transition hover:bg-soft"
                 title="把当前帧设为出点（O）"
                 @click="markOut"
               >
                 设出点
-                <kbd class="rounded bg-white/10 px-1 font-mono text-[9.5px] text-zinc-400">O</kbd>
+                <kbd class="rounded bg-soft-strong px-1 font-mono text-[9.5px] text-fg-muted">O</kbd>
               </button>
               <button
                 type="button"
-                class="inline-flex h-[26px] items-center rounded-md px-2 text-[11.5px] text-zinc-500 transition hover:bg-white/5 hover:text-zinc-300"
+                class="inline-flex h-[26px] items-center rounded-md px-2 text-[11.5px] text-fg-subtle transition hover:bg-soft hover:text-fg-body"
                 title="范围恢复为整段"
                 @click="resetRange"
               >
                 重置范围
               </button>
 
-              <div class="mx-1 h-4 w-px bg-white/10" />
+              <div class="mx-1 h-4 w-px bg-soft-strong" />
 
-              <span class="font-mono text-[11px] text-zinc-500">
-                范围 <span class="text-violet-300">{{ rangeSec.toFixed(2) }}s</span>
+              <span class="font-mono text-[11px] text-fg-subtle">
+                范围 <span class="text-brand">{{ rangeSec.toFixed(2) }}s</span>
               </span>
 
-              <label class="ml-2 inline-flex cursor-pointer items-center gap-1.5 text-[11.5px] text-zinc-400" title="播放到出点后跳回入点">
+              <label class="ml-2 inline-flex cursor-pointer items-center gap-1.5 text-[11.5px] text-fg-muted" title="播放到出点后跳回入点">
                 <input v-model="loopRange" type="checkbox" class="accent-violet-500" />
                 循环范围
               </label>
@@ -513,7 +513,7 @@ const placeholderName = computed(() => {
               <div class="ml-auto flex items-center gap-1.5">
                 <button
                   type="button"
-                  class="grid size-[26px] place-items-center rounded-md text-zinc-400 transition hover:bg-white/5 hover:text-zinc-100"
+                  class="grid size-[26px] place-items-center rounded-md text-fg-muted transition hover:bg-soft hover:text-fg"
                   :title="muted ? '取消静音' : '静音'"
                   @click="toggleMute"
                 >
@@ -529,7 +529,7 @@ const placeholderName = computed(() => {
             </div>
 
             <!-- 时间轴 -->
-            <div class="shrink-0 border-t border-white/[0.06] px-4 pb-3 pt-1">
+            <div class="shrink-0 border-t border-line px-4 pb-3 pt-1">
               <ResourceTimeline
                 :duration="duration"
                 :fps="fps"
@@ -543,22 +543,22 @@ const placeholderName = computed(() => {
                 @set-in="setIn"
                 @set-out="setOut"
               />
-              <p class="mt-1.5 flex items-center gap-3 text-[10.5px] text-zinc-600">
+              <p class="mt-1.5 flex items-center gap-3 text-[10.5px] text-fg-subtle">
                 <span>拖尺标/轨道定位，拖紫色手柄改入出点</span>
-                <span v-if="stripError" class="text-amber-400/80">胶片条生成失败，不影响编辑</span>
+                <span v-if="stripError" class="text-warning/80">胶片条生成失败，不影响编辑</span>
               </p>
             </div>
           </div>
 
           <!-- 操作面板 -->
-          <aside class="flex w-[358px] shrink-0 flex-col border-l border-white/[0.07] bg-zinc-950/70">
-            <div class="flex shrink-0 gap-0.5 border-b border-white/[0.06] p-2">
+          <aside class="flex w-[358px] shrink-0 flex-col border-l border-line bg-canvas/70">
+            <div class="flex shrink-0 gap-0.5 border-b border-line p-2">
               <button
                 v-for="t in tabs"
                 :key="t.key"
                 type="button"
                 class="h-[26px] flex-1 rounded-md text-[11.5px] transition"
-                :class="tab === t.key ? 'bg-zinc-800 text-zinc-100' : 'text-zinc-500 hover:text-zinc-300'"
+                :class="tab === t.key ? 'bg-raised text-fg' : 'text-fg-subtle hover:text-fg-body'"
                 @click="tab = t.key"
               >
                 {{ t.label }}
@@ -568,10 +568,10 @@ const placeholderName = computed(() => {
             <div class="min-h-0 flex-1 overflow-y-auto p-3.5">
               <!-- 范围类操作共用入出点 -->
               <template v-if="tab !== 'frame'">
-                <div class="rounded-lg border border-white/[0.07] bg-zinc-900/50 p-3">
+                <div class="rounded-lg border border-line bg-panel/50 p-3">
                   <div class="grid grid-cols-2 gap-2">
                     <label class="block">
-                      <span class="mb-1 block text-[10.5px] text-zinc-500">入点</span>
+                      <span class="mb-1 block text-[10.5px] text-fg-subtle">入点</span>
                       <TimecodeField
                         :model-value="inPoint"
                         :max="duration"
@@ -580,7 +580,7 @@ const placeholderName = computed(() => {
                       />
                     </label>
                     <label class="block">
-                      <span class="mb-1 block text-[10.5px] text-zinc-500">出点</span>
+                      <span class="mb-1 block text-[10.5px] text-fg-subtle">出点</span>
                       <TimecodeField
                         :model-value="outPoint"
                         :max="duration"
@@ -590,30 +590,30 @@ const placeholderName = computed(() => {
                     </label>
                   </div>
 
-                  <div class="mt-2 flex items-center justify-between text-[10.5px] text-zinc-500">
-                    <span>时长 <span class="font-mono text-zinc-300">{{ rangeSec.toFixed(3) }}s</span></span>
+                  <div class="mt-2 flex items-center justify-between text-[10.5px] text-fg-subtle">
+                    <span>时长 <span class="font-mono text-fg-body">{{ rangeSec.toFixed(3) }}s</span></span>
                     <span class="flex gap-1">
                       <button
                         type="button"
-                        class="rounded px-1.5 py-px transition hover:bg-white/5 hover:text-zinc-300"
+                        class="rounded px-1.5 py-px transition hover:bg-soft hover:text-fg-body"
                         title="入点退一帧"
                         @click="nudgeRange('in', -1 / fps)"
                       >入 −1f</button>
                       <button
                         type="button"
-                        class="rounded px-1.5 py-px transition hover:bg-white/5 hover:text-zinc-300"
+                        class="rounded px-1.5 py-px transition hover:bg-soft hover:text-fg-body"
                         title="入点进一帧"
                         @click="nudgeRange('in', 1 / fps)"
                       >入 +1f</button>
                       <button
                         type="button"
-                        class="rounded px-1.5 py-px transition hover:bg-white/5 hover:text-zinc-300"
+                        class="rounded px-1.5 py-px transition hover:bg-soft hover:text-fg-body"
                         title="出点退一帧"
                         @click="nudgeRange('out', -1 / fps)"
                       >出 −1f</button>
                       <button
                         type="button"
-                        class="rounded px-1.5 py-px transition hover:bg-white/5 hover:text-zinc-300"
+                        class="rounded px-1.5 py-px transition hover:bg-soft hover:text-fg-body"
                         title="出点进一帧"
                         @click="nudgeRange('out', 1 / fps)"
                       >出 +1f</button>
@@ -623,30 +623,30 @@ const placeholderName = computed(() => {
               </template>
 
               <!-- 抽帧时的当前时间 -->
-              <div v-else class="rounded-lg border border-white/[0.07] bg-zinc-900/50 p-3">
+              <div v-else class="rounded-lg border border-line bg-panel/50 p-3">
                 <div class="flex items-baseline justify-between">
-                  <span class="text-[10.5px] text-zinc-500">当前帧</span>
-                  <span class="font-mono text-[15px] text-zinc-100">{{ formatTimecode(current) }}</span>
+                  <span class="text-[10.5px] text-fg-subtle">当前帧</span>
+                  <span class="font-mono text-[15px] text-fg">{{ formatTimecode(current) }}</span>
                 </div>
-                <p class="mt-1.5 text-[10.5px] leading-relaxed text-zinc-600">
+                <p class="mt-1.5 text-[10.5px] leading-relaxed text-fg-subtle">
                   播放头停在哪就抽哪一帧，先用 ← → 逐帧找构图
                 </p>
               </div>
 
               <label class="mt-3 block">
-                <span class="mb-1 block text-[10.5px] text-zinc-500">输出名称（留空自动命名）</span>
+                <span class="mb-1 block text-[10.5px] text-fg-subtle">输出名称（留空自动命名）</span>
                 <input
                   v-model="name"
                   type="text"
                   :disabled="busy"
                   :placeholder="placeholderName"
-                  class="w-full rounded-md border border-white/10 bg-zinc-900 px-2 py-[6px] text-[12px] text-zinc-100 outline-none transition placeholder:text-zinc-600 focus:border-violet-500/60 disabled:opacity-50"
+                  class="w-full rounded-md border border-line bg-panel px-2 py-[6px] text-[12px] text-fg outline-none transition placeholder:text-fg-subtle focus:border-violet-500/60 disabled:bg-raised disabled:text-fg-subtle"
                 />
               </label>
 
               <button
                 type="button"
-                class="mt-3 inline-flex h-[32px] w-full items-center justify-center gap-1.5 rounded-lg bg-violet-600 text-[12.5px] font-medium text-white transition hover:bg-violet-500 disabled:cursor-not-allowed disabled:bg-zinc-800 disabled:text-zinc-500"
+                class="mt-3 inline-flex h-[32px] w-full items-center justify-center gap-1.5 rounded-lg bg-violet-600 text-[12.5px] font-medium text-white transition hover:bg-violet-500 disabled:cursor-not-allowed disabled:bg-raised disabled:text-fg-subtle"
                 :disabled="busy || !!loadError || (tab === 'audio' && !hasAudio)"
                 @click="run(tab)"
               >
@@ -656,23 +656,23 @@ const placeholderName = computed(() => {
                 <template v-else>提取音频（m4a）</template>
               </button>
 
-              <p v-if="tab === 'audio' && !hasAudio" class="mt-2 rounded-md border border-amber-500/25 bg-amber-500/[0.07] px-2.5 py-1.5 text-[11px] text-amber-300/90">
+              <p v-if="tab === 'audio' && !hasAudio" class="mt-2 rounded-md border border-amber-500/25 bg-amber-500/[0.07] px-2.5 py-1.5 text-[11px] text-warning/90">
                 这个视频没有音频轨，提取不出东西
               </p>
 
-              <p v-if="opError" class="mt-2 rounded-md border border-rose-500/30 bg-rose-500/[0.08] px-2.5 py-1.5 text-[11px] leading-relaxed text-rose-300">
+              <p v-if="opError" class="mt-2 rounded-md border border-rose-500/30 bg-rose-500/[0.08] px-2.5 py-1.5 text-[11px] leading-relaxed text-danger">
                 {{ opError }}
               </p>
 
               <!-- 进度 -->
-              <div v-if="job && busy" class="mt-3 rounded-lg border border-white/10 bg-zinc-900/70 px-3 py-2">
-                <div class="flex items-center justify-between text-[11px] text-zinc-400">
+              <div v-if="job && busy" class="mt-3 rounded-lg border border-line bg-panel/70 px-3 py-2">
+                <div class="flex items-center justify-between text-[11px] text-fg-muted">
                   <span>
                     {{ job.status === 'queued' ? '排队中…' : job.kind === 'frame' ? '正在抽帧…' : '正在转码…' }}
                   </span>
                   <span v-if="job.status === 'running'" class="font-mono">{{ percent }}%</span>
                 </div>
-                <div class="mt-1.5 h-1 overflow-hidden rounded-full bg-white/10">
+                <div class="mt-1.5 h-1 overflow-hidden rounded-full bg-soft-strong">
                   <div
                     class="h-full rounded-full bg-gradient-to-r from-violet-500 to-cyan-400 transition-[width] duration-200"
                     :class="job.status === 'queued' ? 'animate-pulse' : ''"
@@ -683,32 +683,32 @@ const placeholderName = computed(() => {
 
               <!-- 产物 -->
               <div v-if="job?.status === 'failed'" class="mt-3 rounded-lg border border-rose-500/30 bg-rose-500/[0.07] px-3 py-2">
-                <p class="text-[11.5px] text-rose-300">处理失败</p>
-                <p class="mt-1 break-words text-[11px] leading-relaxed text-rose-300/80">{{ job.error }}</p>
+                <p class="text-[11.5px] text-danger">处理失败</p>
+                <p class="mt-1 break-words text-[11px] leading-relaxed text-danger/80">{{ job.error }}</p>
               </div>
 
               <div v-if="result" class="mt-3 rounded-lg border border-emerald-500/30 bg-emerald-500/[0.06] px-3 py-2.5">
-                <div class="flex items-center gap-1.5 text-[11.5px] text-emerald-300">
+                <div class="flex items-center gap-1.5 text-[11.5px] text-success">
                   <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
                     <path d="M4 12.5l5 5L20 6.5" />
                   </svg>
                   已生成新资源
                 </div>
-                <p class="mt-1.5 break-all text-[12px] text-zinc-200">{{ result.name }}</p>
-                <div class="mt-1 flex items-center gap-2 text-[10.5px] text-zinc-500">
+                <p class="mt-1.5 break-all text-[12px] text-fg">{{ result.name }}</p>
+                <div class="mt-1 flex items-center gap-2 text-[10.5px] text-fg-subtle">
                   <span class="font-mono">{{ formatBytes(result.size) }}</span>
                   <span>{{ kindLabel(result.kind) }}</span>
                 </div>
                 <div class="mt-2 flex gap-1.5">
                   <a
                     :href="resourceFileURL(projectId, result.id, true)"
-                    class="inline-flex h-[26px] items-center rounded-md border border-white/10 bg-zinc-800/70 px-2 text-[11.5px] text-zinc-200 transition hover:bg-zinc-800"
+                    class="inline-flex h-[26px] items-center rounded-md border border-line bg-raised/70 px-2 text-[11.5px] text-fg transition hover:bg-raised"
                   >
                     下载
                   </a>
                   <button
                     type="button"
-                    class="inline-flex h-[26px] items-center rounded-md px-2 text-[11.5px] text-zinc-400 transition hover:bg-white/5 hover:text-zinc-200"
+                    class="inline-flex h-[26px] items-center rounded-md px-2 text-[11.5px] text-fg-muted transition hover:bg-soft hover:text-fg"
                     @click="result = null; job = null"
                   >
                     知道了
@@ -716,9 +716,9 @@ const placeholderName = computed(() => {
                 </div>
               </div>
 
-              <p class="mt-3 border-t border-white/[0.06] pt-2.5 text-[10.5px] leading-relaxed text-zinc-600">
+              <p class="mt-3 border-t border-line pt-2.5 text-[10.5px] leading-relaxed text-fg-subtle">
                 产出是
-                <span class="text-zinc-400">新资源</span>，原片不动。片段与原音频会重编码为
+                <span class="text-fg-muted">新资源</span>，原片不动。片段与原音频会重编码为
                 mp4(H.264/AAC)、m4a(AAC)，保证浏览器能直接播；抽帧为 jpg。
               </p>
             </div>

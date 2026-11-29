@@ -191,8 +191,8 @@ async function submitText(payload: { name: string; content: string }) {
   <div>
     <div class="flex items-start gap-3">
       <div class="min-w-0">
-        <h2 class="text-[15px] font-semibold tracking-tight text-zinc-100">资源</h2>
-        <p class="mt-0.5 text-[11.5px] text-zinc-500">
+        <h2 class="text-[15px] font-semibold tracking-tight text-fg">资源</h2>
+        <p class="mt-0.5 text-[11.5px] text-fg-subtle">
           {{ kindsText }}，文件落在该项目的资源目录里
           <template v-if="items.length">
             · <span class="font-mono">{{ items.length }}</span> 个，
@@ -203,7 +203,7 @@ async function submitText(payload: { name: string; content: string }) {
       <div class="ml-auto flex shrink-0 gap-2">
         <button
           type="button"
-          class="inline-flex h-[30px] items-center gap-1.5 rounded-lg border border-white/10 bg-zinc-800/60 px-3 text-[12.5px] text-zinc-200 transition hover:bg-zinc-800"
+          class="inline-flex h-[30px] items-center gap-1.5 rounded-lg border border-line bg-raised/60 px-3 text-[12.5px] text-fg transition hover:bg-raised"
           @click="composer.open = true"
         >
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
@@ -239,7 +239,7 @@ async function submitText(payload: { name: string; content: string }) {
       :class="
         dragging
           ? 'border-violet-500/60 bg-violet-500/[0.06]'
-          : 'border-white/10 bg-white/[0.012] hover:border-white/20'
+          : 'border-line bg-soft hover:border-line-strong'
       "
       @dragover="onDragOver"
       @dragleave="onDragLeave"
@@ -247,14 +247,14 @@ async function submitText(payload: { name: string; content: string }) {
       @click="pick"
     >
       <div class="flex items-center gap-3">
-        <span class="grid size-9 shrink-0 place-items-center rounded-lg border border-white/10 text-zinc-500">
+        <span class="grid size-9 shrink-0 place-items-center rounded-lg border border-line text-fg-subtle">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
             <path d="M12 16V4m0 0L8 8m4-4l4 4M5 17v2h14v-2" />
           </svg>
         </span>
         <div class="min-w-0">
-          <p class="text-[12.5px] text-zinc-300">拖拽文件到这里，或点击选择</p>
-          <p class="mt-0.5 text-[11px] text-zinc-600">
+          <p class="text-[12.5px] text-fg-body">拖拽文件到这里，或点击选择</p>
+          <p class="mt-0.5 text-[11px] text-fg-subtle">
             {{ extHint }}
           </p>
         </div>
@@ -262,12 +262,12 @@ async function submitText(payload: { name: string; content: string }) {
     </div>
 
     <!-- 上传进度 -->
-    <div v-if="uploading.active" class="mt-3 rounded-lg border border-white/10 bg-zinc-900/70 px-3 py-2">
-      <div class="flex items-center justify-between text-[11.5px] text-zinc-400">
+    <div v-if="uploading.active" class="mt-3 rounded-lg border border-line bg-panel/70 px-3 py-2">
+      <div class="flex items-center justify-between text-[11.5px] text-fg-muted">
         <span>正在上传 {{ uploading.total }} 个文件…</span>
         <span class="font-mono">{{ uploading.percent }}%</span>
       </div>
-      <div class="mt-1.5 h-1 overflow-hidden rounded-full bg-white/10">
+      <div class="mt-1.5 h-1 overflow-hidden rounded-full bg-soft-strong">
         <div
           class="h-full rounded-full bg-gradient-to-r from-violet-500 to-cyan-400 transition-[width] duration-150"
           :style="{ width: `${uploading.percent}%` }"
@@ -277,30 +277,30 @@ async function submitText(payload: { name: string; content: string }) {
 
     <p
       v-if="error"
-      class="mt-3 rounded-lg border border-rose-500/30 bg-rose-500/[0.08] px-3 py-2 text-[12px] text-rose-300"
+      class="mt-3 rounded-lg border border-rose-500/30 bg-rose-500/[0.08] px-3 py-2 text-[12px] text-danger"
     >
       {{ error }}
       <button type="button" class="ml-2 underline underline-offset-2" @click="load">重试</button>
     </p>
     <p
       v-else-if="notice"
-      class="mt-3 rounded-lg border border-amber-500/30 bg-amber-500/[0.07] px-3 py-2 text-[12px] text-amber-300"
+      class="mt-3 rounded-lg border border-amber-500/30 bg-amber-500/[0.07] px-3 py-2 text-[12px] text-warning"
     >
       {{ notice }}
     </p>
 
     <!-- 筛选 -->
-    <div class="mt-5 flex w-fit gap-0.5 rounded-lg border border-white/10 bg-zinc-900 p-0.5">
+    <div class="mt-5 flex w-fit gap-0.5 rounded-lg border border-line bg-panel p-0.5">
       <button
         v-for="t in tabs"
         :key="t.key"
         type="button"
         class="flex h-6 items-center gap-1.5 rounded-md px-2.5 text-[11.5px] transition"
-        :class="filter === t.key ? 'bg-zinc-800 text-zinc-100 shadow-sm' : 'text-zinc-500 hover:text-zinc-300'"
+        :class="filter === t.key ? 'bg-raised text-fg shadow-sm' : 'text-fg-subtle hover:text-fg-body'"
         @click="filter = t.key"
       >
         {{ t.label }}
-        <span v-if="t.count" class="font-mono text-[10px]" :class="filter === t.key ? 'text-zinc-400' : 'text-zinc-600'">
+        <span v-if="t.count" class="font-mono text-[10px]" :class="filter === t.key ? 'text-fg-muted' : 'text-fg-subtle'">
           {{ t.count }}
         </span>
       </button>
@@ -311,7 +311,7 @@ async function submitText(payload: { name: string; content: string }) {
       <div
         v-for="i in 4"
         :key="i"
-        class="aspect-[16/12] animate-pulse rounded-xl border border-white/[0.06] bg-zinc-900/50"
+        class="aspect-[16/12] animate-pulse rounded-xl border border-line bg-panel/50"
       />
     </div>
 
@@ -331,17 +331,17 @@ async function submitText(payload: { name: string; content: string }) {
 
     <div
       v-else
-      class="mt-3 grid place-items-center gap-2 rounded-xl border border-dashed border-white/10 px-6 py-14 text-center"
+      class="mt-3 grid place-items-center gap-2 rounded-xl border border-dashed border-line px-6 py-14 text-center"
     >
-      <div class="grid size-10 place-items-center rounded-xl border border-white/10 text-zinc-600">
+      <div class="grid size-10 place-items-center rounded-xl border border-line text-fg-subtle">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
           <path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z" />
         </svg>
       </div>
-      <p class="text-[12.5px] text-zinc-300">
+      <p class="text-[12.5px] text-fg-body">
         {{ filter === 'all' ? '还没有资源' : `还没有${tabs.find((t) => t.key === filter)?.label}资源` }}
       </p>
-      <p class="text-[11.5px] text-zinc-500">
+      <p class="text-[11.5px] text-fg-subtle">
         拖文件进来，或点右上角「上传文件」/「新建文本」
       </p>
     </div>

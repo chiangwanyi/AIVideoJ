@@ -142,8 +142,8 @@ const filmstripStyle = computed(() => ({
         class="absolute top-0 h-full"
         :style="{ left: `${pct(t.sec)}%` }"
       >
-        <i class="block h-[5px] w-px bg-white/25" />
-        <span class="absolute left-[3px] top-[3px] whitespace-nowrap font-mono text-[9.5px] leading-none text-zinc-500">
+        <i class="block h-[5px] w-px bg-soft-strong" />
+        <span class="absolute left-[3px] top-[3px] whitespace-nowrap font-mono text-[9.5px] leading-none text-fg-subtle">
           {{ t.label }}
         </span>
       </div>
@@ -154,20 +154,20 @@ const filmstripStyle = computed(() => ({
     <div ref="track" class="relative" @pointerdown="beginDrag('scrub', $event)">
       <!-- V1 胶片条 -->
       <div
-        class="relative h-[58px] overflow-hidden rounded-md border border-white/10 bg-zinc-900 bg-[length:100%_100%]"
+        class="relative h-[58px] overflow-hidden rounded-md border border-line bg-panel bg-[length:100%_100%]"
         :style="filmstripStyle"
       >
-        <span class="absolute left-1.5 top-1 rounded bg-black/60 px-1 font-mono text-[9px] text-zinc-400">V1</span>
+        <span class="absolute left-1.5 top-1 rounded bg-black/60 px-1 font-mono text-[9px] text-white/75">V1</span>
         <span
           v-if="!filmstrip"
-          class="absolute inset-0 grid place-items-center text-[11px] text-zinc-600"
+          class="absolute inset-0 grid place-items-center text-[11px] text-fg-subtle"
         >
           胶片条生成中…
         </span>
       </div>
 
       <!-- A1 音轨 -->
-      <div class="relative mt-1 h-[20px] overflow-hidden rounded-md border border-white/10 bg-zinc-900/70">
+      <div class="relative mt-1 h-[20px] overflow-hidden rounded-md border border-line bg-panel/70">
         <div
           v-if="hasAudio"
           class="absolute inset-x-0 top-1/2 h-[6px] -translate-y-1/2 opacity-70"
@@ -179,17 +179,17 @@ const filmstripStyle = computed(() => ({
             );
           "
         />
-        <span class="absolute left-1.5 top-0.5 rounded bg-black/60 px-1 font-mono text-[9px] text-zinc-400">A1</span>
-        <span v-if="!hasAudio" class="absolute left-8 top-0.5 text-[10px] text-zinc-600">无音轨</span>
+        <span class="absolute left-1.5 top-0.5 rounded bg-black/60 px-1 font-mono text-[9px] text-white/75">A1</span>
+        <span v-if="!hasAudio" class="absolute left-8 top-0.5 text-[10px] text-fg-subtle">无音轨</span>
       </div>
 
       <!-- 范围外的压暗遮罩 -->
       <div
-        class="pointer-events-none absolute inset-y-0 left-0 bg-zinc-950/65"
+        class="pointer-events-none absolute inset-y-0 left-0 bg-canvas/65"
         :style="{ width: `${pct(inPoint)}%` }"
       />
       <div
-        class="pointer-events-none absolute inset-y-0 right-0 bg-zinc-950/65"
+        class="pointer-events-none absolute inset-y-0 right-0 bg-canvas/65"
         :style="{ width: `${100 - pct(outPoint)}%` }"
       />
 
@@ -208,7 +208,7 @@ const filmstripStyle = computed(() => ({
       >
         <div class="absolute inset-y-0 left-1/2 w-[3px] -translate-x-1/2 rounded bg-violet-400" />
         <div
-          class="absolute left-1/2 top-1/2 h-4 w-[11px] -translate-x-1/2 -translate-y-1/2 rounded-sm border border-violet-300/70 bg-violet-500"
+          class="absolute left-1/2 top-1/2 h-4 w-[11px] -translate-x-1/2 -translate-y-1/2 rounded-sm border border-brand/70 bg-violet-500"
         />
       </div>
 
@@ -221,7 +221,7 @@ const filmstripStyle = computed(() => ({
       >
         <div class="absolute inset-y-0 left-1/2 w-[3px] -translate-x-1/2 rounded bg-violet-400" />
         <div
-          class="absolute left-1/2 top-1/2 h-4 w-[11px] -translate-x-1/2 -translate-y-1/2 rounded-sm border border-violet-300/70 bg-violet-500"
+          class="absolute left-1/2 top-1/2 h-4 w-[11px] -translate-x-1/2 -translate-y-1/2 rounded-sm border border-brand/70 bg-violet-500"
         />
       </div>
 

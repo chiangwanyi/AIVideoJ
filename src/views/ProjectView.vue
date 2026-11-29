@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
+import ThemeToggle from '../components/ThemeToggle.vue'
 import { api } from '../lib/api'
 import { coverStyle } from '../lib/cover'
 import { formatRelative } from '../lib/format'
@@ -70,7 +71,7 @@ const PENDING_DESC: Record<string, string> = {
 
 <template>
   <div class="min-h-full">
-    <header class="sticky top-0 z-20 border-b border-white/[0.06] bg-zinc-950/85 backdrop-blur-md">
+    <header class="sticky top-0 z-20 border-b border-line bg-canvas/85 backdrop-blur-md">
       <div class="flex h-[52px] items-center gap-4 px-5">
         <a href="#/" class="flex items-center gap-2.5">
           <div
@@ -78,27 +79,30 @@ const PENDING_DESC: Record<string, string> = {
           >
             AI
           </div>
-          <span class="text-[13px] font-semibold tracking-wide text-zinc-100">AIVideoJ</span>
+          <span class="text-[13px] font-semibold tracking-wide text-fg">AIVideoJ</span>
         </a>
-        <nav class="flex min-w-0 items-center gap-1.5 text-[12.5px] text-zinc-600">
-          <a href="#/" class="shrink-0 transition hover:text-zinc-300">项目</a>
+        <nav class="flex min-w-0 items-center gap-1.5 text-[12.5px] text-fg-subtle">
+          <a href="#/" class="shrink-0 transition hover:text-fg-body">项目</a>
           <span>/</span>
-          <span class="max-w-[240px] truncate text-zinc-200">{{ project?.name ?? '…' }}</span>
+          <span class="max-w-[240px] truncate text-fg">{{ project?.name ?? '…' }}</span>
           <span>/</span>
-          <span class="shrink-0 text-zinc-400">{{ currentLabel }}</span>
+          <span class="shrink-0 text-fg-muted">{{ currentLabel }}</span>
         </nav>
+        <div class="ml-auto flex items-center gap-2.5">
+          <ThemeToggle />
+        </div>
       </div>
     </header>
 
     <main class="mx-auto max-w-[1180px] px-6 pb-20 pt-5">
-      <p v-if="error" class="rounded-lg border border-rose-500/30 bg-rose-500/[0.08] px-3 py-2 text-[12px] text-rose-300">
+      <p v-if="error" class="rounded-lg border border-rose-500/30 bg-rose-500/[0.08] px-3 py-2 text-[12px] text-danger">
         {{ error }}
       </p>
 
       <div v-else-if="project" class="flex flex-col gap-5 md:flex-row md:gap-7">
         <!-- 项目内导航。窄屏退化成横向滚动条，别把子模块藏起来 -->
         <aside class="w-full shrink-0 md:w-[152px]">
-          <p class="mb-2 hidden px-2 text-[10px] uppercase tracking-[0.12em] text-zinc-600 md:block">项目内</p>
+          <p class="mb-2 hidden px-2 text-[10px] uppercase tracking-[0.12em] text-fg-subtle md:block">项目内</p>
           <nav class="flex gap-1 overflow-x-auto pb-1 md:flex-col md:overflow-visible md:pb-0">
             <template v-for="item in NAV" :key="item.key">
               <a
@@ -107,8 +111,8 @@ const PENDING_DESC: Record<string, string> = {
                 class="flex shrink-0 items-center gap-2 rounded-lg px-2 py-[7px] text-[12.5px] transition"
                 :class="
                   item.key === tab
-                    ? 'bg-white/[0.07] text-zinc-100'
-                    : 'text-zinc-500 hover:bg-white/[0.04] hover:text-zinc-300'
+                    ? 'bg-soft text-fg'
+                    : 'text-fg-subtle hover:bg-soft hover:text-fg-body'
                 "
               >
                 <svg
@@ -127,7 +131,7 @@ const PENDING_DESC: Record<string, string> = {
               </a>
               <span
                 v-else
-                class="flex shrink-0 cursor-not-allowed items-center gap-2 rounded-lg px-2 py-[7px] text-[12.5px] text-zinc-600"
+                class="flex shrink-0 cursor-not-allowed items-center gap-2 rounded-lg px-2 py-[7px] text-[12.5px] text-fg-subtle"
                 :title="`${PENDING_DESC[item.key]}（待实现）`"
               >
                 <svg
@@ -143,15 +147,15 @@ const PENDING_DESC: Record<string, string> = {
                   <path :d="item.icon" />
                 </svg>
                 {{ item.label }}
-                <span class="ml-auto hidden rounded bg-white/[0.06] px-1 py-px text-[9.5px] md:inline">待实现</span>
+                <span class="ml-auto hidden rounded bg-soft px-1 py-px text-[9.5px] md:inline">待实现</span>
               </span>
             </template>
           </nav>
 
-          <div class="mt-4 hidden border-t border-white/[0.06] pt-3 md:block">
-            <p class="px-2 text-[10.5px] leading-relaxed text-zinc-600">
+          <div class="mt-4 hidden border-t border-line pt-3 md:block">
+            <p class="px-2 text-[10.5px] leading-relaxed text-fg-subtle">
               资源目录
-              <span class="mt-0.5 block whitespace-nowrap font-mono text-[10px] text-zinc-500">
+              <span class="mt-0.5 block whitespace-nowrap font-mono text-[10px] text-fg-subtle">
                 data/resources/{{ id }}
               </span>
             </p>
@@ -171,18 +175,18 @@ const PENDING_DESC: Record<string, string> = {
 
           <!-- 概览 -->
           <div v-else-if="tab === 'overview'">
-            <div class="overflow-hidden rounded-xl border border-white/[0.07] bg-zinc-900/50">
+            <div class="overflow-hidden rounded-xl border border-line bg-panel/50">
               <div class="h-28" :style="coverStyle(project.cover)" />
               <div class="px-4 py-3.5">
-                <h1 class="truncate text-[16px] font-semibold tracking-tight text-zinc-100">
+                <h1 class="truncate text-[16px] font-semibold tracking-tight text-fg">
                   {{ project.name }}
                 </h1>
-                <p class="mt-0.5 text-[12px] text-zinc-500">{{ project.description || '暂无描述' }}</p>
+                <p class="mt-0.5 text-[12px] text-fg-subtle">{{ project.description || '暂无描述' }}</p>
 
-                <div class="mt-3.5 flex flex-wrap gap-x-6 gap-y-2 text-[11.5px] text-zinc-500">
-                  <span>默认比例 <span class="text-zinc-300">{{ project.defaultRatio }}</span></span>
-                  <span>创建于 <span class="text-zinc-300">{{ formatRelative(project.createdAt) }}</span></span>
-                  <span>最近更新 <span class="text-zinc-300">{{ formatRelative(project.updatedAt) }}</span></span>
+                <div class="mt-3.5 flex flex-wrap gap-x-6 gap-y-2 text-[11.5px] text-fg-subtle">
+                  <span>默认比例 <span class="text-fg-body">{{ project.defaultRatio }}</span></span>
+                  <span>创建于 <span class="text-fg-body">{{ formatRelative(project.createdAt) }}</span></span>
+                  <span>最近更新 <span class="text-fg-body">{{ formatRelative(project.updatedAt) }}</span></span>
                 </div>
               </div>
             </div>
@@ -192,44 +196,44 @@ const PENDING_DESC: Record<string, string> = {
                 :href="href('shots')"
                 class="rounded-lg border border-violet-500/25 bg-violet-500/[0.07] px-3 py-2.5 transition hover:border-violet-500/45 hover:bg-violet-500/[0.11]"
               >
-                <p class="text-[12px] text-zinc-200">
+                <p class="text-[12px] text-fg">
                   镜头
-                  <span v-if="project.shotCount" class="ml-1 font-mono text-[11px] text-zinc-400">
+                  <span v-if="project.shotCount" class="ml-1 font-mono text-[11px] text-fg-muted">
                     {{ project.shotCount }}
                   </span>
                 </p>
-                <p class="mt-0.5 text-[11px] text-zinc-500">编排片段与候选版本，顺序即成片顺序</p>
+                <p class="mt-0.5 text-[11px] text-fg-subtle">编排片段与候选版本，顺序即成片顺序</p>
               </a>
               <a
                 :href="href('resources')"
-                class="rounded-lg border border-white/[0.08] bg-zinc-950/60 px-3 py-2.5 transition hover:border-white/20 hover:bg-zinc-900/60"
+                class="rounded-lg border border-line bg-canvas/60 px-3 py-2.5 transition hover:border-line-strong hover:bg-panel/60"
               >
-                <p class="text-[12px] text-zinc-200">资源</p>
-                <p class="mt-0.5 text-[11px] text-zinc-500">上传视频 / 图片 / 音频 / 文本，供工作流引用</p>
+                <p class="text-[12px] text-fg">资源</p>
+                <p class="mt-0.5 text-[11px] text-fg-subtle">上传视频 / 图片 / 音频 / 文本，供工作流引用</p>
               </a>
               <div
                 v-for="item in NAV.filter((n) => n.pending)"
                 :key="item.key"
-                class="rounded-lg border border-white/[0.06] bg-zinc-950/60 px-3 py-2.5"
+                class="rounded-lg border border-line bg-canvas/60 px-3 py-2.5"
               >
-                <p class="text-[12px] text-zinc-300">
+                <p class="text-[12px] text-fg-body">
                   {{ item.label }}
-                  <span class="ml-1 rounded bg-white/[0.06] px-1 py-px text-[10px] text-zinc-500">待实现</span>
+                  <span class="ml-1 rounded bg-soft px-1 py-px text-[10px] text-fg-subtle">待实现</span>
                 </p>
-                <p class="mt-0.5 text-[11px] text-zinc-600">{{ PENDING_DESC[item.key] }}</p>
+                <p class="mt-0.5 text-[11px] text-fg-subtle">{{ PENDING_DESC[item.key] }}</p>
               </div>
             </div>
           </div>
 
           <!-- 其余子模块：占位 -->
-          <div v-else class="rounded-xl border border-white/[0.07] bg-zinc-900/40 px-5 py-10">
-            <p class="text-[13px] text-zinc-300">{{ currentLabel }}还没做</p>
-            <p class="mt-1.5 text-[11.5px] text-zinc-500">
+          <div v-else class="rounded-xl border border-line bg-panel/40 px-5 py-10">
+            <p class="text-[13px] text-fg-body">{{ currentLabel }}还没做</p>
+            <p class="mt-1.5 text-[11.5px] text-fg-subtle">
               {{ tab === 'workflows' ? PENDING_DESC.workflows : PENDING_DESC.export }}
             </p>
             <a
               :href="href('resources')"
-              class="mt-4 inline-flex h-[30px] items-center rounded-lg border border-white/10 bg-zinc-800/60 px-3.5 text-[12.5px] text-zinc-200 transition hover:bg-zinc-800"
+              class="mt-4 inline-flex h-[30px] items-center rounded-lg border border-line bg-raised/60 px-3.5 text-[12.5px] text-fg transition hover:bg-raised"
             >
               先去管资源
             </a>
@@ -237,7 +241,7 @@ const PENDING_DESC: Record<string, string> = {
         </div>
       </div>
 
-      <div v-else class="h-32 animate-pulse rounded-xl border border-white/[0.06] bg-zinc-900/50" />
+      <div v-else class="h-32 animate-pulse rounded-xl border border-line bg-panel/50" />
     </main>
   </div>
 </template>

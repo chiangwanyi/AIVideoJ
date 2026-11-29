@@ -43,15 +43,17 @@ AIVideoJ/                   # ← npm/pnpm 项目根，依赖装在根 node_modu
 │   │   ├── ShotCard.vue         # 镜头卡片（主版本首帧 / 状态 / 候选点）
 │   │   ├── ShotDialog.vue       # 新建 / 编辑镜头
 │   │   ├── ShotDetailDialog.vue # 镜头详情：预览 / 候选切换 / 添加候选
+│   │   ├── ThemeToggle.vue      # 深色 / 浅色主题切换按钮
 │   │   └── ConfirmDialog.vue    # 二次确认
 │   ├── lib/
 │   │   ├── api.ts               # 后端请求封装（含 XHR 上传进度）
 │   │   ├── types.ts             # Project / Resource 等类型
 │   │   ├── resource.ts          # 资源类型、扩展名白名单
 │   │   ├── cover.ts             # 封面色板
+│   │   ├── theme.ts             # 主题状态（data-theme + localStorage 持久化）
 │   │   └── format.ts            # 相对时间 / 时长 / 文件体积格式化
 │   ├── main.ts
-│   └── style.css           # Tailwind 入口
+│   └── style.css           # Tailwind 入口 + 主题语义色板
 ├── public/
 ├── index.html
 ├── vite.config.ts          # 已配 /api → 127.0.0.1:8080 代理
@@ -85,6 +87,22 @@ SQLite 文件默认在 `data/aivideoj.db`（可用 `AIVIDEOJ_DB` 覆盖）。`pn
 胶片条缓存落在 `data/cache/filmstrip/`，跟着 `data/` 一起被忽略，删掉只会让时间轴下次重新抽帧。
 
 `data/` 已进 `.gitignore`。删掉它等于清空所有项目与资源，重启会自动重建空库。
+
+## 主题
+
+界面支持深色（默认）/ 浅色两套主题，右上角太阳 / 月亮按钮切换，选择存在 localStorage（键 `aivideoj-theme`）。`index.html` 里有一段内联脚本在首帧前写好 `data-theme`，避免深色页面闪白。
+
+配色不写在组件里，全部收敛到 `src/style.css` 的语义令牌（`[data-theme]` 只切换变量值）：
+
+| 用途 | 类名 |
+| --- | --- |
+| 页面底色 / 面板 / 抬升面 | `bg-canvas` `bg-panel` `bg-raised` |
+| 半透明表面 | `bg-soft` `bg-soft-strong` |
+| 描边 | `border-line` `border-line-strong` |
+| 文字（亮 → 暗五档） | `text-fg` `text-fg-body` `text-fg-muted` `text-fg-subtle` `text-fg-faint` |
+| 强调 | `text-brand` `text-danger` `text-success` `text-warning`，配套 `bg-*-soft` |
+
+新增 UI 一律用这些语义类，**不要再写 `bg-zinc-900`、`border-white/10` 这类直接色值**，否则浅色主题下会漏掉。媒体上的叠加层是例外：压在视频 / 封面上的徽标、控制条必须固定写 `bg-black/xx` + `text-white/xx`，因为它们永远叠在画面上，不跟随主题表面。
 
 ## 启动
 
@@ -140,7 +158,7 @@ PORT=9000 ./bin/aivideoj
 | PATCH | `/api/projects/{id}` | 局部更新，未传的字段不改 |
 | DELETE | `/api/projects/{id}` | 删除，返回 204 |
 | GET | `/api/projects/{id}/shots` | 镜头列表（含候选），返回 `{ items: [...] }` |
-| POST | `/api/projects/{id}/shots` | 新建镜头，body `{ name, prompt?, ratio?, durationSec?, note? }` |
+| POST | `/api/projects/{id}/shots` | 新建镜头，body `{ name, shotType?, ratio?, durationSec?, note? }` |
 | PATCH | `/api/projects/{id}/shots/{sid}` | 局部更新镜头，未传的字段不改 |
 | DELETE | `/api/projects/{id}/shots/{sid}` | 删除镜头及其候选记录，返回 204 |
 | POST | `/api/projects/{id}/shots/reorder` | 排序，body `{ "ids": [3,1,2] }`（必须与当前集合完全一致） |
@@ -173,9 +191,10 @@ curl -X POST http://127.0.0.1:8080/api/projects \
 - `shotCount` / `durationSec` 由镜头表现算：时长优先用主版本候选的真实片长，没有候选或探测不到时回退到镜头的计划时长。
 - 名称长度上限 80 字，描述 200 字，比例只接受 `16:9 / 9:16 / 1:1 / 4:3`，由后端强校验。
 
-镜头字段：`id / projectId / position / name / prompt / ratio / durationSec / note / takes / primaryTakeId / createdAt / updatedAt`。
+镜头字段：`id / projectId / position / name / shotType / ratio / durationSec / note / takes / primaryTakeId / createdAt / updatedAt`。
 
 - `position` 从 1 连续排列，即成片顺序；拖拽卡片会整体重排。
+- `shotType` 取 `I2VA / T2VA / Ref2VA`，非法值回落 `T2VA`：I2VA 要挂首帧参考图、T2VA 不需要额外素材、Ref2VA 用参考图锁人物与场景。它只决定生成走哪套模板，不承载画面描述。
 - 候选（Take）字段：`id / shotId / resourceId / resourceName / url / size / seed / note / isPrimary / durationSec / createdAt`。
 - 一个镜头同时只能有一个主版本，由 `takes(shot_id) WHERE is_primary = 1` 的部分唯一索引在库层兜住，不靠应用层自觉。
 - 候选指向资源 ID；资源被删除时候选随外键级联消失，后端会自动给失去主版本的镜头补一条最新的。

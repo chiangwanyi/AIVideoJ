@@ -217,8 +217,8 @@ async function onDragEnd() {
   <div>
     <div class="flex items-start gap-3">
       <div class="min-w-0">
-        <h2 class="text-[15px] font-semibold tracking-tight text-zinc-100">镜头</h2>
-        <p class="mt-0.5 text-[11.5px] text-zinc-500">
+        <h2 class="text-[15px] font-semibold tracking-tight text-fg">镜头</h2>
+        <p class="mt-0.5 text-[11.5px] text-fg-subtle">
           <template v-if="stats.count">
             <span class="font-mono">{{ stats.count }}</span> 个镜头 · 已出片
             <span class="font-mono">{{ stats.ready }}</span> 个
@@ -233,7 +233,7 @@ async function onDragEnd() {
       <div class="ml-auto flex shrink-0 gap-2">
         <a
           :href="`#/p/${projectId}/resources`"
-          class="inline-flex h-[30px] items-center gap-1.5 rounded-lg border border-white/10 bg-zinc-800/60 px-3 text-[12.5px] text-zinc-200 transition hover:bg-zinc-800"
+          class="inline-flex h-[30px] items-center gap-1.5 rounded-lg border border-line bg-raised/60 px-3 text-[12.5px] text-fg transition hover:bg-raised"
         >
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
             <path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z" />
@@ -253,16 +253,16 @@ async function onDragEnd() {
       </div>
     </div>
 
-    <p v-if="error" class="mt-3 rounded-lg border border-rose-500/30 bg-rose-500/[0.08] px-3 py-2 text-[12px] text-rose-300">
+    <p v-if="error" class="mt-3 rounded-lg border border-rose-500/30 bg-rose-500/[0.08] px-3 py-2 text-[12px] text-danger">
       {{ error }}
       <button type="button" class="ml-2 underline underline-offset-2" @click="load">重试</button>
     </p>
-    <p v-else-if="notice" class="mt-3 rounded-lg border border-emerald-500/25 bg-emerald-500/[0.06] px-3 py-2 text-[12px] text-emerald-300">
+    <p v-else-if="notice" class="mt-3 rounded-lg border border-emerald-500/25 bg-emerald-500/[0.06] px-3 py-2 text-[12px] text-success">
       {{ notice }}
     </p>
 
     <div v-if="loading" class="mt-4 grid grid-cols-[repeat(auto-fill,minmax(212px,1fr))] gap-3">
-      <div v-for="i in 4" :key="i" class="aspect-[16/11] animate-pulse rounded-xl border border-white/[0.06] bg-zinc-900/50" />
+      <div v-for="i in 4" :key="i" class="aspect-[16/11] animate-pulse rounded-xl border border-line bg-panel/50" />
     </div>
 
     <div
@@ -286,15 +286,15 @@ async function onDragEnd() {
 
     <div
       v-else
-      class="mt-4 grid place-items-center gap-2 rounded-xl border border-dashed border-white/10 px-6 py-14 text-center"
+      class="mt-4 grid place-items-center gap-2 rounded-xl border border-dashed border-line px-6 py-14 text-center"
     >
-      <div class="grid size-10 place-items-center rounded-xl border border-white/10 text-zinc-600">
+      <div class="grid size-10 place-items-center rounded-xl border border-line text-fg-subtle">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
           <path d="M4 5h16v14H4zM8 5v14M16 5v14M4 9h4M4 15h4M16 9h4M16 15h4" />
         </svg>
       </div>
-      <p class="text-[12.5px] text-zinc-300">这个项目还没有镜头</p>
-      <p class="text-[11.5px] text-zinc-500">
+      <p class="text-[12.5px] text-fg-body">这个项目还没有镜头</p>
+      <p class="text-[11.5px] text-fg-subtle">
         先建镜头，再把视频资源挂成候选；生成链路要等工作流模块
       </p>
       <button
@@ -306,7 +306,7 @@ async function onDragEnd() {
       </button>
     </div>
 
-    <p v-if="shots.length && !loading" class="mt-4 text-[11px] leading-relaxed text-zinc-600">
+    <p v-if="shots.length && !loading" class="mt-4 text-[11px] leading-relaxed text-fg-subtle">
       点卡片管理候选：同一镜头的多次产出沉淀为候选，切换主版本不覆盖文件；拖拽卡片调整顺序，顺序即合成顺序。
     </p>
 

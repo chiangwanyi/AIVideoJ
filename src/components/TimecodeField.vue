@@ -45,7 +45,7 @@ function commit() {
     inputmode="decimal"
     spellcheck="false"
     :disabled="disabled"
-    class="w-full rounded-md border border-white/10 bg-zinc-900 px-2 py-[6px] font-mono text-[12px] text-zinc-100 outline-none transition focus:border-violet-500/60 focus:bg-zinc-900 disabled:opacity-50"
+    class="w-full rounded-md border border-line bg-panel px-2 py-[6px] font-mono text-[12px] text-fg outline-none transition focus:border-violet-500/60 focus:bg-panel disabled:bg-raised disabled:text-fg-subtle"
     @focus="focused = true"
     @blur="focused = false; commit()"
     @keydown.enter.prevent="commit()"

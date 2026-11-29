@@ -63,7 +63,9 @@ func openDB(path string) (*sql.DB, error) {
 	return db, nil
 }
 
-// migrate 只做增量建表。列变更走 migrations 切片，别直接改已有语句。
+// migrate 负责「新库建表 + 老库补列」。
+// 新建库直接按当前 schema 建；老库的 shots 表已经存在，CREATE TABLE IF NOT EXISTS 不会补新列，
+// 所以列变更统一交给 ensureColumn（SQLite 没有 ADD COLUMN IF NOT EXISTS）。
 func migrate(db *sql.DB) error {
 	stmts := []string{
 		`CREATE TABLE IF NOT EXISTS projects (
@@ -93,12 +95,13 @@ func migrate(db *sql.DB) error {
 		`CREATE INDEX IF NOT EXISTS idx_resources_project ON resources(project_id, created_at DESC)`,
 		// 镜头是成片的编排单位，position 决定成片顺序，始终从 1 连续排。
 		// duration_sec 是「计划时长」；有了候选之后，项目总时长优先用候选的真实片长。
+		// shot_type 决定生成走哪套模板（T2VA / I2VA / Ref2VA），不决定画面内容。
 		`CREATE TABLE IF NOT EXISTS shots (
 			id           INTEGER PRIMARY KEY AUTOINCREMENT,
 			project_id   INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
 			position     INTEGER NOT NULL,
 			name         TEXT    NOT NULL,
-			prompt       TEXT    NOT NULL DEFAULT '',
+			shot_type    TEXT    NOT NULL DEFAULT 'T2VA',
 			ratio        TEXT    NOT NULL DEFAULT '16:9',
 			duration_sec REAL    NOT NULL DEFAULT 0,
 			note         TEXT    NOT NULL DEFAULT '',
@@ -126,6 +129,52 @@ func migrate(db *sql.DB) error {
 		if _, err := db.Exec(s); err != nil {
 			return fmt.Errorf("执行迁移: %w", err)
 		}
+	}
+
+	// 老库的 shots 是带 prompt 的旧结构，这里补上 shot_type；
+	// 旧 prompt 列不再读写，留着不影响插入（有 DEFAULT ''）。
+	if err := ensureColumn(db, "shots", "shot_type", "TEXT NOT NULL DEFAULT 'T2VA'"); err != nil {
+		return err
+	}
+	return nil
+}
+
+// ensureColumn 幂等补列：先读 PRAGMA table_info，缺了才 ALTER。
+func ensureColumn(db *sql.DB, table, column, decl string) error {
+	rows, err := db.Query(fmt.Sprintf("PRAGMA table_info(%s)", table))
+	if err != nil {
+		return fmt.Errorf("读取表结构 %s: %w", table, err)
+	}
+
+	exists := false
+	for rows.Next() {
+		var (
+			cid     int
+			name    string
+			ctype   string
+			notNull int
+			dflt    sql.NullString
+			pk      int
+		)
+		if err := rows.Scan(&cid, &name, &ctype, &notNull, &dflt, &pk); err != nil {
+			rows.Close()
+			return fmt.Errorf("读取表结构 %s: %w", table, err)
+		}
+		if name == column {
+			exists = true
+		}
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return fmt.Errorf("读取表结构 %s: %w", table, err)
+	}
+	rows.Close()
+
+	if exists {
+		return nil
+	}
+	if _, err := db.Exec(fmt.Sprintf("ALTER TABLE %s ADD COLUMN %s %s", table, column, decl)); err != nil {
+		return fmt.Errorf("补列 %s.%s: %w", table, column, err)
 	}
 	return nil
 }

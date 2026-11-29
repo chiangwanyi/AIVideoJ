@@ -69,7 +69,7 @@ function submit() {
     <Transition name="fade">
       <div
         v-if="open"
-        class="fixed inset-0 z-40 bg-zinc-950/70 backdrop-blur-[2px]"
+        class="fixed inset-0 z-40 bg-canvas/70 backdrop-blur-[2px]"
         @click="emit('close')"
       />
     </Transition>
@@ -77,16 +77,16 @@ function submit() {
     <Transition name="fade">
       <div
         v-if="open"
-        class="fixed left-1/2 top-1/2 z-50 w-[min(460px,92vw)] -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-xl border border-white/12 bg-zinc-900 shadow-[0_30px_80px_-20px_rgba(0,0,0,.95)]"
+        class="fixed left-1/2 top-1/2 z-50 w-[min(460px,92vw)] -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-xl border border-line bg-panel shadow-[0_30px_80px_-20px_rgba(0,0,0,.95)]"
         role="dialog"
         aria-modal="true"
         @keydown.esc="emit('close')"
       >
-        <div class="flex items-center gap-2 border-b border-white/[0.07] px-4 py-3">
-          <h2 class="text-[13px] font-medium text-zinc-100">{{ title() }}</h2>
+        <div class="flex items-center gap-2 border-b border-line px-4 py-3">
+          <h2 class="text-[13px] font-medium text-fg">{{ title() }}</h2>
           <button
             type="button"
-            class="ml-auto grid size-6 place-items-center rounded-md text-zinc-500 transition hover:bg-white/5 hover:text-zinc-200"
+            class="ml-auto grid size-6 place-items-center rounded-md text-fg-subtle transition hover:bg-soft hover:text-fg"
             aria-label="关闭"
             @click="emit('close')"
           >
@@ -98,31 +98,31 @@ function submit() {
 
         <form class="space-y-3 px-4 py-4" @submit.prevent="submit">
           <label class="block">
-            <span class="mb-1.5 block text-[11.5px] text-zinc-400">
-              项目名称 <span class="text-violet-400">*</span>
+            <span class="mb-1.5 block text-[11.5px] text-fg-muted">
+              项目名称 <span class="text-brand">*</span>
             </span>
             <input
               ref="nameInput"
               v-model="name"
               maxlength="80"
               placeholder="例：雾港 · 赛博短片"
-              class="w-full rounded-lg border border-white/10 bg-zinc-950 px-2.5 py-2 text-[12.5px] text-zinc-100 outline-none transition placeholder:text-zinc-600 focus:border-violet-500/60 focus:ring-2 focus:ring-violet-500/15"
+              class="w-full rounded-lg border border-line bg-canvas px-2.5 py-2 text-[12.5px] text-fg outline-none transition placeholder:text-fg-subtle focus:border-violet-500/60 focus:ring-2 focus:ring-violet-500/15"
             />
           </label>
 
           <label class="block">
-            <span class="mb-1.5 block text-[11.5px] text-zinc-400">一句话描述</span>
+            <span class="mb-1.5 block text-[11.5px] text-fg-muted">一句话描述</span>
             <input
               v-model="description"
               maxlength="200"
               placeholder="这个片子要做什么"
-              class="w-full rounded-lg border border-white/10 bg-zinc-950 px-2.5 py-2 text-[12.5px] text-zinc-100 outline-none transition placeholder:text-zinc-600 focus:border-violet-500/60 focus:ring-2 focus:ring-violet-500/15"
+              class="w-full rounded-lg border border-line bg-canvas px-2.5 py-2 text-[12.5px] text-fg outline-none transition placeholder:text-fg-subtle focus:border-violet-500/60 focus:ring-2 focus:ring-violet-500/15"
             />
           </label>
 
           <div>
-            <span class="mb-1.5 block text-[11.5px] text-zinc-400">默认比例</span>
-            <div class="flex gap-0.5 rounded-lg border border-white/10 bg-zinc-950 p-0.5">
+            <span class="mb-1.5 block text-[11.5px] text-fg-muted">默认比例</span>
+            <div class="flex gap-0.5 rounded-lg border border-line bg-canvas p-0.5">
               <button
                 v-for="r in RATIOS"
                 :key="r"
@@ -130,8 +130,8 @@ function submit() {
                 class="h-6 flex-1 rounded-md text-[11.5px] transition"
                 :class="
                   ratio === r
-                    ? 'bg-zinc-800 text-zinc-100 shadow-sm'
-                    : 'text-zinc-500 hover:text-zinc-300'
+                    ? 'bg-raised text-fg shadow-sm'
+                    : 'text-fg-subtle hover:text-fg-body'
                 "
                 @click="ratio = r"
               >
@@ -142,7 +142,7 @@ function submit() {
 
           <p
             v-if="localError || error"
-            class="rounded-md border border-rose-500/30 bg-rose-500/10 px-2.5 py-1.5 text-[11.5px] text-rose-300"
+            class="rounded-md border border-rose-500/30 bg-rose-500/10 px-2.5 py-1.5 text-[11.5px] text-danger"
           >
             {{ localError || error }}
           </p>
@@ -150,7 +150,7 @@ function submit() {
           <div class="flex justify-end gap-2 pt-1">
             <button
               type="button"
-              class="h-[30px] rounded-lg border border-white/10 bg-zinc-800/60 px-3 text-[12.5px] text-zinc-200 transition hover:bg-zinc-800"
+              class="h-[30px] rounded-lg border border-line bg-raised/60 px-3 text-[12.5px] text-fg transition hover:bg-raised"
               @click="emit('close')"
             >
               取消
@@ -158,7 +158,7 @@ function submit() {
             <button
               type="submit"
               :disabled="submitting"
-              class="h-[30px] rounded-lg bg-violet-600 px-3.5 text-[12.5px] font-medium text-white transition hover:bg-violet-500 disabled:cursor-not-allowed disabled:opacity-50"
+              class="h-[30px] rounded-lg bg-violet-600 px-3.5 text-[12.5px] font-medium text-white transition hover:bg-violet-500 disabled:cursor-not-allowed disabled:bg-raised disabled:text-fg-subtle"
             >
               {{ submitting ? '保存中…' : isEdit() ? '保存' : '创建项目' }}
             </button>

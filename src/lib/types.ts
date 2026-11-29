@@ -19,6 +19,16 @@ export type ProjectTab = (typeof PROJECT_TABS)[number]
 export const RATIOS = ['16:9', '9:16', '1:1', '4:3'] as const
 export type Ratio = (typeof RATIOS)[number]
 
+/** 镜头类型：决定生成时走哪套模板、需要哪些输入素材。顺序即界面顺序。 */
+export const SHOT_TYPES = ['I2VA', 'T2VA', 'Ref2VA'] as const
+export type ShotType = (typeof SHOT_TYPES)[number]
+
+export const SHOT_TYPE_META: Record<ShotType, { label: string; hint: string }> = {
+  I2VA: { label: '图生视频', hint: '以一张首帧图起手，画面从这里长出来。生成前要给镜头挂首帧参考图。' },
+  T2VA: { label: '文生视频', hint: '只靠提示词生成画面，不需要额外素材。适合空镜、氛围镜头。' },
+  Ref2VA: { label: '参考生视频', hint: '用参考图锁定人物与场景，再按提示词生成。角色连续性的主要手段。' },
+}
+
 export interface CreateProjectInput {
   name: string
   description?: string
@@ -106,7 +116,7 @@ export interface Shot {
   projectId: number
   position: number
   name: string
-  prompt: string
+  shotType: ShotType
   ratio: Ratio
   /** 计划时长；有了主版本后，项目总时长优先用候选的真实片长 */
   durationSec: number
@@ -120,7 +130,7 @@ export interface Shot {
 
 export interface CreateShotInput {
   name: string
-  prompt?: string
+  shotType?: ShotType
   ratio?: Ratio
   durationSec?: number
   note?: string

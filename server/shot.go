@@ -13,7 +13,7 @@ import (
 //
 // 为什么拆成两张表而不是「一个镜头一个视频」：
 //   - 一次生成不满意就覆盖上一个文件，用户几天内就会骂人；
-//   - 同一提示词/工作流下的多次抽卡只在 seed 和少量参数上不同，共享镜头参数更省事；
+//   - 同一个镜头的多次抽卡只在 seed 和少量参数上不同，共享镜头参数更省事；
 //   - 主版本是候选上的标志位，切换不动文件，导出时才按镜头顺序取主版本。
 //
 // 这一版还没有 ComfyUI 生成链路（工作流模板模块未落地），候选只能从
@@ -24,7 +24,7 @@ type Shot struct {
 	ProjectID     int64     `json:"projectId"`
 	Position      int       `json:"position"`
 	Name          string    `json:"name"`
-	Prompt        string    `json:"prompt"`
+	ShotType      string    `json:"shotType"` // 生成模板类型，决定接哪套工作流
 	Ratio         string    `json:"ratio"`
 	DurationSec   float64   `json:"durationSec"` // 计划时长，候选缺失时用于估算成片长度
 	Note          string    `json:"note"`
@@ -64,11 +64,26 @@ func badShotInput(format string, args ...any) error {
 }
 
 const (
-	shotNameMaxLen   = 80
-	shotPromptMaxLen = 2000
-	shotNoteMaxLen   = 500
-	shotDurationMax  = 600
+	shotNameMaxLen  = 80
+	shotNoteMaxLen  = 500
+	shotDurationMax = 600
 )
+
+// 镜头类型：决定生成时用哪套模板、需要哪些输入素材。
+//
+//	I2VA   首帧图起手（图生视频），必须有首帧参考图
+//	T2VA   纯文生视频，不需要额外素材
+//	Ref2VA 参考素材打底（人物/场景参考），再按提示词生成
+//
+// 这一版只落库和展示，接工作流后按它选模板。
+const defaultShotType = "T2VA"
+
+// 大小写容忍：前端传 Ref2VA，curl 手抖传 ref2va，都落到同一个规范值。
+var shotTypes = map[string]string{
+	"I2VA":   "I2VA",
+	"T2VA":   "T2VA",
+	"REF2VA": "Ref2VA",
+}
 
 type shotStore struct {
 	db *sql.DB
@@ -86,7 +101,7 @@ const takeColumns = `
 // 镜头数量在本地单机工具里不会大到需要分页，一次取全比让前端多次请求简单。
 func (s *shotStore) list(projectID int64) ([]Shot, error) {
 	rows, err := s.db.Query(`
-		SELECT id, project_id, position, name, prompt, ratio, duration_sec, note, created_at, updated_at
+		SELECT id, project_id, position, name, shot_type, ratio, duration_sec, note, created_at, updated_at
 		FROM shots WHERE project_id = ? ORDER BY position ASC, id ASC`, projectID)
 	if err != nil {
 		return nil, fmt.Errorf("查询镜头列表: %w", err)
@@ -150,7 +165,7 @@ func (s *shotStore) takesForProject(projectID int64) ([]Take, error) {
 
 func (s *shotStore) get(projectID, shotID int64) (Shot, error) {
 	row := s.db.QueryRow(`
-		SELECT id, project_id, position, name, prompt, ratio, duration_sec, note, created_at, updated_at
+		SELECT id, project_id, position, name, shot_type, ratio, duration_sec, note, created_at, updated_at
 		FROM shots WHERE project_id = ? AND id = ?`, projectID, shotID)
 	sh, err := scanShot(row)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -187,7 +202,7 @@ func (s *shotStore) get(projectID, shotID int64) (Shot, error) {
 
 type shotInput struct {
 	Name        string  `json:"name"`
-	Prompt      string  `json:"prompt"`
+	ShotType    string  `json:"shotType"`
 	Ratio       string  `json:"ratio"`
 	DurationSec float64 `json:"durationSec"`
 	Note        string  `json:"note"`
@@ -208,9 +223,9 @@ func (s *shotStore) create(projectID int64, in shotInput, defaultRatio string) (
 
 	now := time.Now().UTC().Format(timeLayout)
 	res, err := s.db.Exec(`
-		INSERT INTO shots (project_id, position, name, prompt, ratio, duration_sec, note, created_at, updated_at)
+		INSERT INTO shots (project_id, position, name, shot_type, ratio, duration_sec, note, created_at, updated_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		projectID, pos, in.Name, in.Prompt, in.Ratio, in.DurationSec, in.Note, now, now)
+		projectID, pos, in.Name, in.ShotType, in.Ratio, in.DurationSec, in.Note, now, now)
 	if err != nil {
 		return Shot{}, fmt.Errorf("创建镜头: %w", err)
 	}
@@ -225,7 +240,7 @@ func (s *shotStore) create(projectID int64, in shotInput, defaultRatio string) (
 // shotPatch 是「未提供 = 不改」的语义，用指针区分空字符串和没传。
 type shotPatch struct {
 	Name        *string  `json:"name"`
-	Prompt      *string  `json:"prompt"`
+	ShotType    *string  `json:"shotType"`
 	Ratio       *string  `json:"ratio"`
 	DurationSec *float64 `json:"durationSec"`
 	Note        *string  `json:"note"`
@@ -239,7 +254,7 @@ func (s *shotStore) update(projectID, shotID int64, p shotPatch) (Shot, error) {
 
 	in := shotInput{
 		Name:        cur.Name,
-		Prompt:      cur.Prompt,
+		ShotType:    cur.ShotType,
 		Ratio:       cur.Ratio,
 		DurationSec: cur.DurationSec,
 		Note:        cur.Note,
@@ -247,8 +262,8 @@ func (s *shotStore) update(projectID, shotID int64, p shotPatch) (Shot, error) {
 	if p.Name != nil {
 		in.Name = *p.Name
 	}
-	if p.Prompt != nil {
-		in.Prompt = *p.Prompt
+	if p.ShotType != nil {
+		in.ShotType = *p.ShotType
 	}
 	if p.Ratio != nil {
 		in.Ratio = *p.Ratio
@@ -265,9 +280,9 @@ func (s *shotStore) update(projectID, shotID int64, p shotPatch) (Shot, error) {
 	}
 
 	if _, err := s.db.Exec(`
-		UPDATE shots SET name = ?, prompt = ?, ratio = ?, duration_sec = ?, note = ?, updated_at = ?
+		UPDATE shots SET name = ?, shot_type = ?, ratio = ?, duration_sec = ?, note = ?, updated_at = ?
 		WHERE project_id = ? AND id = ?`,
-		in.Name, in.Prompt, in.Ratio, in.DurationSec, in.Note,
+		in.Name, in.ShotType, in.Ratio, in.DurationSec, in.Note,
 		time.Now().UTC().Format(timeLayout), projectID, shotID); err != nil {
 		return Shot{}, fmt.Errorf("更新镜头: %w", err)
 	}
@@ -529,9 +544,9 @@ func normalizeShotInput(in shotInput, defaultRatio string) (shotInput, error) {
 	if utf8.RuneCountInString(in.Name) > shotNameMaxLen {
 		return in, badShotInput("镜头名称不能超过 %d 字", shotNameMaxLen)
 	}
-	in.Prompt = strings.TrimSpace(in.Prompt)
-	if utf8.RuneCountInString(in.Prompt) > shotPromptMaxLen {
-		return in, badShotInput("提示词不能超过 %d 字", shotPromptMaxLen)
+	in.ShotType = shotTypes[strings.ToUpper(strings.TrimSpace(in.ShotType))]
+	if in.ShotType == "" {
+		in.ShotType = defaultShotType
 	}
 	in.Note = strings.TrimSpace(in.Note)
 	if utf8.RuneCountInString(in.Note) > shotNoteMaxLen {
@@ -552,7 +567,7 @@ func normalizeShotInput(in shotInput, defaultRatio string) (shotInput, error) {
 func scanShot(sc scanner) (Shot, error) {
 	var sh Shot
 	var created, updated string
-	if err := sc.Scan(&sh.ID, &sh.ProjectID, &sh.Position, &sh.Name, &sh.Prompt,
+	if err := sc.Scan(&sh.ID, &sh.ProjectID, &sh.Position, &sh.Name, &sh.ShotType,
 		&sh.Ratio, &sh.DurationSec, &sh.Note, &created, &updated); err != nil {
 		return Shot{}, err
 	}

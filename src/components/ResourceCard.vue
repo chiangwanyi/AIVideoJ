@@ -25,11 +25,11 @@ const extLabel = computed(() => props.resource.ext.replace('.', '').toUpperCase(
 
 <template>
   <article
-    class="group overflow-hidden rounded-xl border border-white/[0.07] bg-zinc-900/70 transition duration-150 hover:border-white/15 hover:shadow-[0_8px_24px_-14px_rgba(0,0,0,.9)]"
+    class="group overflow-hidden rounded-xl border border-line bg-panel/70 transition duration-150 hover:border-line-strong hover:shadow-[0_8px_24px_-14px_rgba(0,0,0,.9)]"
     :data-resource-id="resource.id"
     :data-resource-kind="resource.kind"
   >
-    <div class="relative aspect-video cursor-pointer bg-zinc-950/70" @click="emit('open')">
+    <div class="relative aspect-video cursor-pointer bg-canvas/70" @click="emit('open')">
       <!-- 视频：直接让浏览器解第一帧当封面，比伪造缩略图靠谱 -->
       <video
         v-if="resource.kind === 'video'"
@@ -65,11 +65,11 @@ const extLabel = computed(() => props.resource.ext.replace('.', '').toUpperCase(
       <!-- 文本：类型大字 -->
       <div v-else class="grid size-full place-items-center">
         <div class="text-center">
-          <p class="font-mono text-[26px] font-semibold tracking-tight text-zinc-600">
+          <p class="font-mono text-[26px] font-semibold tracking-tight text-fg-subtle">
             {{ extLabel }}
           </p>
           <svg
-            class="mx-auto mt-1.5 text-zinc-700"
+            class="mx-auto mt-1.5 text-fg-faint"
             width="18"
             height="18"
             viewBox="0 0 24 24"
@@ -84,7 +84,7 @@ const extLabel = computed(() => props.resource.ext.replace('.', '').toUpperCase(
       </div>
 
       <span
-        class="absolute left-2 top-2 rounded border border-white/15 bg-black/55 px-1.5 py-px text-[10px] text-zinc-300 backdrop-blur-sm"
+        class="absolute left-2 top-2 rounded border border-white/15 bg-black/55 px-1.5 py-px text-[10px] text-white/85 backdrop-blur-sm"
       >
         {{ kindLabel(resource.kind) }}
       </span>
@@ -104,7 +104,7 @@ const extLabel = computed(() => props.resource.ext.replace('.', '').toUpperCase(
       <button
         v-if="resource.kind === 'video'"
         type="button"
-        class="absolute right-9 top-2 grid size-6 place-items-center rounded-md border border-white/15 bg-black/55 text-zinc-300 opacity-0 backdrop-blur-sm transition hover:bg-violet-600/90 hover:text-white focus-visible:opacity-100 group-hover:opacity-100"
+        class="absolute right-9 top-2 grid size-6 place-items-center rounded-md border border-white/15 bg-black/55 text-white/75 opacity-0 backdrop-blur-sm transition hover:bg-violet-600/90 hover:text-white focus-visible:opacity-100 group-hover:opacity-100"
         aria-label="编辑视频（时间轴）"
         title="编辑：截取 / 抽帧 / 提音频"
         @click.stop="emit('edit')"
@@ -116,7 +116,7 @@ const extLabel = computed(() => props.resource.ext.replace('.', '').toUpperCase(
 
       <button
         type="button"
-        class="absolute right-2 top-2 grid size-6 place-items-center rounded-md border border-white/15 bg-black/55 text-zinc-300 opacity-0 backdrop-blur-sm transition hover:bg-rose-600/85 hover:text-white focus-visible:opacity-100 group-hover:opacity-100"
+        class="absolute right-2 top-2 grid size-6 place-items-center rounded-md border border-white/15 bg-black/55 text-white/75 opacity-0 backdrop-blur-sm transition hover:bg-rose-600/85 hover:text-white focus-visible:opacity-100 group-hover:opacity-100"
         aria-label="删除资源"
         @click.stop="emit('remove')"
       >
@@ -127,10 +127,10 @@ const extLabel = computed(() => props.resource.ext.replace('.', '').toUpperCase(
     </div>
 
     <div class="px-3 pb-2.5 pt-2">
-      <p :title="resource.name" class="truncate text-[12.5px] text-zinc-200">{{ resource.name }}</p>
-      <div class="mt-1 flex items-center gap-1.5 text-[10.5px] text-zinc-500">
+      <p :title="resource.name" class="truncate text-[12.5px] text-fg">{{ resource.name }}</p>
+      <div class="mt-1 flex items-center gap-1.5 text-[10.5px] text-fg-subtle">
         <span class="font-mono">{{ formatBytes(resource.size) }}</span>
-        <i class="h-2 w-px bg-white/10" />
+        <i class="h-2 w-px bg-soft-strong" />
         <span :title="new Date(resource.createdAt).toLocaleString('zh-CN')">
           {{ formatRelative(resource.createdAt) }}
         </span>

@@ -3,6 +3,7 @@ import { onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import ConfirmDialog from '../components/ConfirmDialog.vue'
 import ProjectCard from '../components/ProjectCard.vue'
 import ProjectDialog from '../components/ProjectDialog.vue'
+import ThemeToggle from '../components/ThemeToggle.vue'
 import { api } from '../lib/api'
 import type { Project, ProjectSort, Ratio } from '../lib/types'
 
@@ -146,7 +147,7 @@ onUnmounted(() => document.removeEventListener('click', closeMenu))
 <template>
   <div class="min-h-full">
     <header
-      class="sticky top-0 z-20 border-b border-white/[0.06] bg-zinc-950/85 backdrop-blur-md"
+      class="sticky top-0 z-20 border-b border-line bg-canvas/85 backdrop-blur-md"
     >
       <div class="flex h-[52px] items-center gap-4 px-5">
         <div class="flex items-center gap-2.5">
@@ -155,21 +156,22 @@ onUnmounted(() => document.removeEventListener('click', closeMenu))
           >
             AI
           </div>
-          <span class="text-[13px] font-semibold tracking-wide text-zinc-100">AIVideoJ</span>
+          <span class="text-[13px] font-semibold tracking-wide text-fg">AIVideoJ</span>
         </div>
 
-        <nav class="flex items-center gap-1.5 text-[12.5px] text-zinc-600">
+        <nav class="flex items-center gap-1.5 text-[12.5px] text-fg-subtle">
           <span>/</span>
-          <span class="text-zinc-200">项目</span>
+          <span class="text-fg">项目</span>
         </nav>
 
         <div class="ml-auto flex items-center gap-2.5">
+          <ThemeToggle />
           <span
             class="inline-flex h-[26px] items-center gap-1.5 rounded-md border px-2.5 text-[11.5px]"
             :class="
               online
-                ? 'border-white/10 bg-zinc-900 text-zinc-400'
-                : 'border-amber-500/30 bg-amber-500/[0.07] text-amber-300'
+                ? 'border-line bg-panel text-fg-muted'
+                : 'border-amber-500/30 bg-amber-500/[0.07] text-warning'
             "
           >
             <span
@@ -195,12 +197,12 @@ onUnmounted(() => document.removeEventListener('click', closeMenu))
     <main class="mx-auto max-w-[1180px] px-6 pb-20 pt-5">
       <div class="mb-5 flex items-start gap-3">
         <div>
-          <h1 class="text-[17px] font-semibold tracking-tight text-zinc-100">项目</h1>
-          <p class="mt-0.5 text-[12px] text-zinc-500">
+          <h1 class="text-[17px] font-semibold tracking-tight text-fg">项目</h1>
+          <p class="mt-0.5 text-[12px] text-fg-subtle">
             一个项目 = 一组镜头 + 素材 + 一条成片时间线
           </p>
         </div>
-        <div class="ml-auto flex gap-0.5 rounded-lg border border-white/10 bg-zinc-900 p-0.5">
+        <div class="ml-auto flex gap-0.5 rounded-lg border border-line bg-panel p-0.5">
           <button
             v-for="opt in sortOptions"
             :key="opt.key"
@@ -208,8 +210,8 @@ onUnmounted(() => document.removeEventListener('click', closeMenu))
             class="h-6 rounded-md px-2.5 text-[11.5px] transition"
             :class="
               sort === opt.key
-                ? 'bg-zinc-800 text-zinc-100 shadow-sm'
-                : 'text-zinc-500 hover:text-zinc-300'
+                ? 'bg-raised text-fg shadow-sm'
+                : 'text-fg-subtle hover:text-fg-body'
             "
             @click="sort = opt.key"
           >
@@ -220,7 +222,7 @@ onUnmounted(() => document.removeEventListener('click', closeMenu))
 
       <p
         v-if="error"
-        class="mb-4 rounded-lg border border-rose-500/30 bg-rose-500/[0.08] px-3 py-2 text-[12px] text-rose-300"
+        class="mb-4 rounded-lg border border-rose-500/30 bg-rose-500/[0.08] px-3 py-2 text-[12px] text-danger"
       >
         {{ error }}
         <button type="button" class="ml-2 underline underline-offset-2" @click="load">重试</button>
@@ -230,7 +232,7 @@ onUnmounted(() => document.removeEventListener('click', closeMenu))
         <div
           v-for="i in 3"
           :key="i"
-          class="h-[212px] animate-pulse rounded-xl border border-white/[0.06] bg-zinc-900/50"
+          class="h-[212px] animate-pulse rounded-xl border border-line bg-panel/50"
         />
       </div>
 
@@ -248,10 +250,10 @@ onUnmounted(() => document.removeEventListener('click', closeMenu))
 
         <button
           type="button"
-          class="grid min-h-[212px] place-items-center gap-2 rounded-xl border border-dashed border-white/10 text-zinc-600 transition hover:border-white/20 hover:bg-white/[0.015] hover:text-zinc-400"
+          class="grid min-h-[212px] place-items-center gap-2 rounded-xl border border-dashed border-line text-fg-subtle transition hover:border-line-strong hover:bg-soft hover:text-fg-muted"
           @click="openCreate"
         >
-          <span class="grid size-[34px] place-items-center rounded-lg border border-white/10">
+          <span class="grid size-[34px] place-items-center rounded-lg border border-line">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
               <path d="M12 5v14M5 12h14" />
             </svg>
@@ -262,16 +264,16 @@ onUnmounted(() => document.removeEventListener('click', closeMenu))
 
       <div
         v-else
-        class="grid place-items-center gap-3 rounded-xl border border-dashed border-white/10 px-6 py-20 text-center"
+        class="grid place-items-center gap-3 rounded-xl border border-dashed border-line px-6 py-20 text-center"
       >
-        <div class="grid size-11 place-items-center rounded-xl border border-white/10 text-zinc-600">
+        <div class="grid size-11 place-items-center rounded-xl border border-line text-fg-subtle">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
             <path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z" />
           </svg>
         </div>
         <div>
-          <p class="text-[13px] text-zinc-300">还没有项目</p>
-          <p class="mt-1 text-[11.5px] text-zinc-500">
+          <p class="text-[13px] text-fg-body">还没有项目</p>
+          <p class="mt-1 text-[11.5px] text-fg-subtle">
             一个项目装一条片子：镜头、素材、时间线都在里面
           </p>
         </div>
@@ -289,20 +291,20 @@ onUnmounted(() => document.removeEventListener('click', closeMenu))
     <Teleport to="body">
       <div
         v-if="menu.open"
-        class="fixed z-50 w-[152px] overflow-hidden rounded-lg border border-white/12 bg-zinc-900 p-1 shadow-[0_16px_40px_-12px_rgba(0,0,0,.95)]"
+        class="fixed z-50 w-[152px] overflow-hidden rounded-lg border border-line bg-panel p-1 shadow-[0_16px_40px_-12px_rgba(0,0,0,.95)]"
         :style="{ left: `${menu.x}px`, top: `${menu.y}px` }"
         @click.stop
       >
         <button
           type="button"
-          class="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[12px] text-zinc-300 transition hover:bg-white/[0.06]"
+          class="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[12px] text-fg-body transition hover:bg-soft"
           @click="menuEdit"
         >
           编辑项目
         </button>
         <button
           type="button"
-          class="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[12px] text-rose-400 transition hover:bg-rose-500/10"
+          class="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[12px] text-danger transition hover:bg-rose-500/10"
           @click="menuDelete"
         >
           删除项目
