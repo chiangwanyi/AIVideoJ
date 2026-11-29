@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import BilingualPromptTable from '../components/BilingualPromptTable.vue'
 import ConfirmDialog from '../components/ConfirmDialog.vue'
 import ShotDialog from '../components/ShotDialog.vue'
 import { api } from '../lib/api'
@@ -13,10 +14,12 @@ import { SHOT_TYPE_META, type CreateShotInput, type Ratio, type Shot, type Skill
  * 这一版只留「参数 + 提示词」：候选（Take）已经从详情页撤掉 —— T2VA 本来就没有候选，
  * 另外两种类型的成片片段统一在「资源」里管，详情页再挂一遍候选只会让页面变成缩略图墙。
  *
- * 提示词是这一页的主角，三块按「原文 → 美化 → 译文」排：
- *   1. 英文原始提示词：可编辑，直接喂模型的那份；
- *   2. 英文提示词美化：只读，按英文句号切句，一句一行，用来核对断句；
- *   3. 中文翻译：基于美化区（也就是同一份文本）翻译，可手改。
+ * 提示词是这一页的主角，分两个 Tab：
+ *   Tab1「英文原文」：可编辑的 textarea，直接喂模型的那份；
+ *   Tab2「中英对照」：不复用 textarea，自己画一个「一句一行、左英右中」的对照表，
+ *     英文按句号切句美化，中文逐句对齐，整张表放在同一个滚动容器里 —— 两侧天然同步滚动，
+ *     不需要靠两个独立 scroller 互相追 scrollTop（那种做法一定会抖）。
+ *     中文每句都可用 contenteditable 直接改，改完写回 draft.zh 的对应行。
  * 原文与译文都自动落库，后端同时把提示词镜像成项目里的一条文本资源。
  */
 const props = defineProps<{ projectId: number; shotId: number; defaultRatio: Ratio }>()
@@ -126,6 +129,47 @@ async function copyBeautified() {
   try {
     await navigator.clipboard.writeText(beautifiedText.value)
     toast('美化后的英文已复制', 'success')
+  } catch {
+    toast('浏览器不让写剪贴板，手动选中复制吧', 'error')
+  }
+}
+
+/* ---------- Tab：原文 / 中英对照 ---------- */
+
+const PROMPT_TABS = [
+  { key: 'raw' as const, label: '英文原文' },
+  { key: 'pair' as const, label: '中英对照' },
+]
+
+const promptTab = ref<'raw' | 'pair'>('raw')
+
+/** 中文侧实际行数（含空行占位）：行号即句号，所以这里不能用 filter 掉空行 */
+const zhLineCount = computed(() => draft.zh.split('\n').length)
+const zhFilledCount = computed(() => draft.zh.split('\n').filter((l) => l.trim()).length)
+
+/**
+ * 只有译文行数**多于**英文句数才叫错位 —— 多出来的行会挤掉后面的对应关系。
+ * 少于只是还没译完，按行号对齐时不会串位，不该报警吓人。
+ */
+const pairOverflow = computed(() =>
+  beautified.value.length > 0 ? Math.max(0, zhLineCount.value - beautified.value.length) : 0,
+)
+
+async function copyTranslation() {
+  if (!draft.zh.trim()) return
+  try {
+    await navigator.clipboard.writeText(draft.zh)
+    toast('中文译文已复制', 'success')
+  } catch {
+    toast('浏览器不让写剪贴板，手动选中复制吧', 'error')
+  }
+}
+
+async function copyRawEn() {
+  if (!draft.en.trim()) return
+  try {
+    await navigator.clipboard.writeText(draft.en)
+    toast('英文原文已复制', 'success')
   } catch {
     toast('浏览器不让写剪贴板，手动选中复制吧', 'error')
   }
@@ -377,12 +421,12 @@ async function confirmRemove() {
         </p>
       </section>
 
-      <!-- 提示词：原文 → 美化 → 译文，三块连成一条流水线 -->
+      <!-- 提示词：Tab1 原文可编辑；Tab2 中英逐句对照（同一个滚动容器，同步滚动天然成立） -->
       <section v-if="showPrompt" class="mt-4 overflow-hidden rounded-xl border border-line bg-panel/50">
         <div class="flex flex-wrap items-center gap-x-2 gap-y-1.5 border-b border-line px-3.5 py-2.5">
           <h2 class="text-[12.5px] font-medium text-fg">提示词</h2>
           <p class="min-w-0 text-[10.5px] text-fg-subtle">
-            原文按英文句号切句进美化区，译文只认美化区的文本；两边都会自动保存。
+            原文直接喂模型；对照页按句号切句，译文只认美化后的文本。两边都会自动保存。
           </p>
           <div class="ml-auto flex items-center gap-2">
             <button
@@ -418,68 +462,102 @@ async function confirmRemove() {
           </div>
         </div>
 
-        <div class="grid gap-3 px-3.5 py-3 md:grid-cols-2">
-          <label class="block min-w-0">
-            <span class="flex items-baseline gap-1.5 text-[10.5px] text-fg-subtle">
-              英文原始提示词
-              <span class="text-fg-faint">· 直接喂模型</span>
-              <span class="ml-auto font-mono text-[10px] text-fg-faint">{{ draft.en.length }}/4000</span>
-            </span>
-            <textarea
-              v-model="draft.en"
-              spellcheck="false"
-              maxlength="4000"
-              placeholder="The camera slowly pushes in on a rain-soaked alley at night. Neon signs flicker above puddles."
-              class="mt-1.5 h-[260px] w-full resize-y rounded-lg border border-line bg-canvas/80 px-2.5 py-2 font-mono text-[12px] leading-relaxed text-fg outline-none placeholder:text-fg-subtle focus:border-violet-500/60"
-            />
-          </label>
+        <!-- Tab 条：切换只看不重置输入，右侧放当前 Tab 的计数与复制 -->
+        <div class="flex flex-wrap items-center gap-x-2 gap-y-1.5 border-b border-line px-3.5 py-2">
+          <div class="flex w-fit gap-0.5 rounded-lg border border-line bg-canvas/60 p-0.5">
+            <button
+              v-for="t in PROMPT_TABS"
+              :key="t.key"
+              type="button"
+              class="flex h-6 items-center gap-1.5 rounded-md px-2.5 text-[11.5px] transition"
+              :class="promptTab === t.key ? 'bg-raised text-fg shadow-sm' : 'text-fg-subtle hover:text-fg-body'"
+              @click="promptTab = t.key"
+            >
+              {{ t.label }}
+              <span
+                v-if="t.key === 'pair' && pairOverflow"
+                class="size-1.5 rounded-full bg-warning"
+                :title="`译文比英文多 ${pairOverflow} 行，后面的句子会错位`"
+              />
+            </button>
+          </div>
 
-          <div class="block min-w-0">
-            <div class="flex items-baseline gap-1.5 text-[10.5px] text-fg-subtle">
-              <span>英文提示词美化</span>
-              <span class="text-fg-faint">· 按 . 切句</span>
-              <span class="ml-auto font-mono text-[10px] text-fg-faint">{{ beautified.length }} 句</span>
+          <p class="min-w-0 text-[10.5px] text-fg-faint">
+            <template v-if="promptTab === 'raw'">改这里就是改喂给模型的那一份</template>
+            <template v-else>英文一句一行 · 中文逐句对齐 · 中文可直接改</template>
+          </p>
+
+          <div class="ml-auto flex items-center gap-2 font-mono text-[10px] text-fg-faint">
+            <template v-if="promptTab === 'raw'">
+              <span>{{ draft.en.length }}/4000</span>
               <button
                 type="button"
-                :disabled="!beautified.length"
-                class="text-[10px] text-brand transition hover:underline disabled:opacity-40"
-                @click="copyBeautified"
+                :disabled="!draft.en.trim()"
+                class="font-sans text-[10px] text-brand transition hover:underline disabled:opacity-40"
+                @click="copyRawEn"
               >
                 复制
               </button>
-            </div>
-            <div
-              class="mt-1.5 h-[260px] overflow-y-auto rounded-lg border border-line bg-canvas/60 px-2.5 py-2"
-            >
-              <ol v-if="beautified.length" class="space-y-1.5">
-                <li v-for="(line, i) in beautified" :key="i" class="flex gap-2">
-                  <span class="w-4 shrink-0 select-none text-right font-mono text-[10px] leading-[19px] text-fg-faint">
-                    {{ i + 1 }}
-                  </span>
-                  <span class="min-w-0 break-words font-mono text-[12px] leading-relaxed text-fg-body">
-                    {{ line }}
-                  </span>
-                </li>
-              </ol>
-              <p v-else class="px-1 py-2 text-[11.5px] text-fg-subtle">
-                左边填了英文原文，这里会按句号自动断行。
-              </p>
-            </div>
+            </template>
+            <template v-else>
+              <span>英文 {{ beautified.length }} 句 · 中文 {{ zhFilledCount }} 句已译</span>
+              <button
+                type="button"
+                :disabled="!beautified.length"
+                class="font-sans text-[10px] text-brand transition hover:underline disabled:opacity-40"
+                @click="copyBeautified"
+              >
+                复制英文
+              </button>
+              <button
+                type="button"
+                :disabled="!draft.zh.trim()"
+                class="font-sans text-[10px] text-brand transition hover:underline disabled:opacity-40"
+                @click="copyTranslation"
+              >
+                复制中文
+              </button>
+            </template>
+          </div>
+        </div>
+
+        <div class="px-3.5 py-3">
+          <!-- Tab1：英文原始提示词（保留 textarea，编辑体验不动） -->
+          <div v-show="promptTab === 'raw'">
+            <label class="block min-w-0">
+              <span class="flex items-baseline gap-1.5 text-[10.5px] text-fg-subtle">
+                英文原始提示词
+                <span class="text-fg-faint">· 保留原始换行，直接喂模型</span>
+              </span>
+              <textarea
+                v-model="draft.en"
+                spellcheck="false"
+                maxlength="4000"
+                placeholder="The camera slowly pushes in on a rain-soaked alley at night. Neon signs flicker above puddles."
+                class="mt-1.5 h-[380px] w-full resize-y rounded-lg border border-line bg-canvas/80 px-2.5 py-2 font-mono text-[12px] leading-relaxed text-fg outline-none placeholder:text-fg-subtle focus:border-violet-500/60"
+              />
+            </label>
+            <p class="mt-1.5 text-[10.5px] leading-relaxed text-fg-subtle">
+              这里写什么就存什么。切到「中英对照」只是换个看法，不会改动原文。
+            </p>
           </div>
 
-          <label class="block min-w-0 md:col-span-2">
-            <span class="flex items-baseline gap-1.5 text-[10.5px] text-fg-subtle">
-              中文翻译
-              <span class="text-fg-faint">· 译自上面 {{ beautified.length }} 句，可直接改</span>
-              <span class="ml-auto font-mono text-[10px] text-fg-faint">{{ draft.zh.length }}/4000</span>
-            </span>
-            <textarea
-              v-model="draft.zh"
-              maxlength="4000"
-              placeholder="镜头缓慢推近，雨夜的小巷……"
-              class="mt-1.5 h-[170px] w-full resize-y rounded-lg border border-line bg-canvas/80 px-2.5 py-2 text-[12px] leading-relaxed text-fg outline-none placeholder:text-fg-subtle focus:border-violet-500/60"
+          <!-- Tab2：英文美化 + 中文翻译，逐句同行 -->
+          <div v-show="promptTab === 'pair'">
+            <BilingualPromptTable
+              :en-lines="beautified"
+              :zh-text="draft.zh"
+              @update:zh-text="draft.zh = $event"
             />
-          </label>
+            <p class="mt-1.5 text-[10.5px] leading-relaxed text-fg-subtle">
+              <template v-if="pairOverflow">
+                译文比英文多出 {{ pairOverflow }} 行，后面几句会因此错位 —— 点右上「译成中文」重译一次通常能对齐。
+              </template>
+              <template v-else>
+                左英右中逐句对齐，整张表在同一个容器里滚动，所以两侧永远同步；改中文直接点那一句，回车不会加行。
+              </template>
+            </p>
+          </div>
         </div>
       </section>
 

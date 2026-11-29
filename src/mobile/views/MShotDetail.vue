@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { api } from '../../lib/api'
 import { formatRelative } from '../../lib/format'
 import { RATIOS, SHOT_TYPES, SHOT_TYPE_META, type CreateShotInput, type Ratio, type Shot, type ShotType, type Skill } from '../../lib/types'
+import BilingualPromptTable from '../../components/BilingualPromptTable.vue'
 import MActionSheet from '../components/MActionSheet.vue'
 import MConfirm from '../components/MConfirm.vue'
 import MSheet from '../components/MSheet.vue'
@@ -158,6 +159,34 @@ async function copyBeautified() {
     notice.value = '这个浏览器不让写剪贴板'
   }
 }
+
+/* ---------- Tab：原文 / 中英对照 ---------- */
+
+async function copyTranslation() {
+  if (!draft.zh.trim()) return
+  try {
+    await navigator.clipboard.writeText(draft.zh)
+    notice.value = '中文译文已复制'
+  } catch {
+    notice.value = '这个浏览器不让写剪贴板'
+  }
+}
+
+const PROMPT_TABS = [
+  { key: 'raw' as const, label: '英文原文' },
+  { key: 'pair' as const, label: '中英对照' },
+]
+
+const promptTab = ref<'raw' | 'pair'>('raw')
+
+/** 行号即句号（空行也算占位），所以这里不能 filter 掉空行 */
+const zhLineCount = computed(() => draft.zh.split('\n').length)
+const zhFilledCount = computed(() => draft.zh.split('\n').filter((l) => l.trim()).length)
+
+/** 只有译文行数多于英文句数才会挤位错乱；少只是还没译完 */
+const pairOverflow = computed(() =>
+  beautified.value.length > 0 ? Math.max(0, zhLineCount.value - beautified.value.length) : 0,
+)
 
 /* ---------- 技能翻译 ---------- */
 
@@ -380,7 +409,7 @@ function pickHeader(key: string) {
         <p class="mt-1 whitespace-pre-wrap break-words text-[12.5px] leading-relaxed text-fg-body">{{ shot.note }}</p>
       </div>
 
-      <!-- 提示词（仅 T2VA）：原文 → 美化 → 译文 -->
+      <!-- 提示词（仅 T2VA）：Tab1 原文 / Tab2 中英逐句对照 -->
       <section v-if="showPrompt" class="overflow-hidden rounded-2xl border border-line bg-panel/50">
         <div class="flex flex-wrap items-center gap-2 border-b border-line px-3.5 py-2.5">
           <h2 class="text-[13px] font-medium text-fg">提示词</h2>
@@ -408,63 +437,85 @@ function pickHeader(key: string) {
           </button>
         </div>
 
-        <div class="flex flex-col gap-3 px-3.5 py-3">
-          <label class="block">
-            <span class="flex items-baseline gap-1.5 text-[11px] text-fg-subtle">
-              英文原始提示词
-              <span class="text-fg-faint">· 直接喂模型</span>
+        <!-- Tab 条 -->
+        <div class="flex items-center gap-1.5 border-b border-line px-3.5 py-2">
+          <div class="flex flex-1 gap-0.5 rounded-lg border border-line bg-canvas/60 p-0.5">
+            <button
+              v-for="t in PROMPT_TABS"
+              :key="t.key"
+              type="button"
+              class="flex h-7 flex-1 items-center justify-center gap-1.5 rounded-md text-[12px] transition"
+              :class="promptTab === t.key ? 'bg-raised text-fg' : 'text-fg-subtle'"
+              @click="promptTab = t.key"
+            >
+              {{ t.label }}
+              <span
+                v-if="t.key === 'pair' && pairOverflow"
+                class="size-1.5 rounded-full bg-warning"
+                title="英文句数与中文行数不一致"
+              />
+            </button>
+          </div>
+        </div>
+
+        <div class="px-3.5 py-3">
+          <!-- Tab1：英文原始提示词 -->
+          <div v-show="promptTab === 'raw'">
+            <div class="flex items-baseline gap-1.5 text-[11px] text-fg-subtle">
+              <span>英文原始提示词</span>
+              <span class="text-fg-faint">· 保留原始换行</span>
               <span class="ml-auto font-mono text-[10px] text-fg-faint">{{ draft.en.length }}/4000</span>
-            </span>
+            </div>
             <textarea
               v-model="draft.en"
               spellcheck="false"
               maxlength="4000"
               placeholder="The camera slowly pushes in on a rain-soaked alley at night. Neon signs flicker above puddles."
-              class="mt-1.5 h-40 w-full resize-y rounded-xl border border-line bg-canvas/80 px-2.5 py-2 text-[13px] leading-relaxed text-fg outline-none placeholder:text-fg-subtle focus:border-violet-500/60"
+              class="mt-1.5 h-44 w-full resize-y rounded-xl border border-line bg-canvas/80 px-2.5 py-2 font-mono text-[13px] leading-relaxed text-fg outline-none placeholder:text-fg-subtle focus:border-violet-500/60"
             />
-          </label>
+            <p class="mt-1.5 text-[10.5px] leading-relaxed text-fg-subtle">
+              这里写什么就存什么，切 Tab 不改动原文。
+            </p>
+          </div>
 
-          <div class="block">
-            <div class="flex items-baseline gap-1.5 text-[11px] text-fg-subtle">
-              <span>英文提示词美化</span>
-              <span class="text-fg-faint">· 按 . 切句</span>
-              <span class="ml-auto font-mono text-[10px] text-fg-faint">{{ beautified.length }} 句</span>
+          <!-- Tab2：逐句对照，同一个滚动容器内两侧天然同步 -->
+          <div v-show="promptTab === 'pair'">
+            <BilingualPromptTable
+              :en-lines="beautified"
+              :zh-text="draft.zh"
+              @update:zh-text="draft.zh = $event"
+            />
+            <div class="mt-1.5 flex items-center gap-2">
+              <p class="min-w-0 flex-1 text-[10.5px] leading-relaxed text-fg-subtle">
+                <template v-if="pairOverflow">
+                  译文比英文多出 {{ pairOverflow }} 行，后面几句会错位 —— 重译一次通常能对齐。
+                </template>
+                <template v-else>
+                  已译 {{ zhFilledCount }}/{{ beautified.length || 0 }} 句；左英右中同容器滚动，中文点一下就能改。
+                </template>
+              </p>
               <button
+                v-if="beautified.length"
                 type="button"
-                :disabled="!beautified.length"
-                class="text-[10.5px] text-brand disabled:opacity-40"
+                class="shrink-0 text-[10.5px] text-brand"
                 @click="copyBeautified"
               >
-                复制
+                复制英文
               </button>
-            </div>
-            <div class="mt-1.5 max-h-[240px] overflow-y-auto rounded-xl border border-line bg-canvas/60 px-2.5 py-2">
-              <ol v-if="beautified.length" class="space-y-1.5">
-                <li v-for="(line, i) in beautified" :key="i" class="flex gap-2">
-                  <span class="w-4 shrink-0 select-none text-right font-mono text-[10px] leading-[19px] text-fg-faint">
-                    {{ i + 1 }}
-                  </span>
-                  <span class="min-w-0 break-words font-mono text-[12.5px] leading-relaxed text-fg-body">{{ line }}</span>
-                </li>
-              </ol>
-              <p v-else class="py-1.5 text-[11.5px] text-fg-subtle">上面填了英文原文，这里会按句号自动断行。</p>
+              <button
+                v-if="draft.zh.trim()"
+                type="button"
+                class="shrink-0 text-[10.5px] text-brand"
+                @click="copyTranslation"
+              >
+                复制中文
+              </button>
             </div>
           </div>
 
-          <label class="block">
-            <span class="flex items-baseline gap-1.5 text-[11px] text-fg-subtle">
-              中文翻译
-              <span class="text-fg-faint">· 译自上面 {{ beautified.length }} 句</span>
-              <span class="ml-auto font-mono text-[10px] text-fg-faint">{{ draft.zh.length }}/4000</span>
-            </span>
-            <textarea
-              v-model="draft.zh"
-              maxlength="4000"
-              placeholder="镜头缓慢推近，雨夜的小巷……"
-              class="mt-1.5 h-32 w-full resize-y rounded-xl border border-line bg-canvas/80 px-2.5 py-2 text-[13px] leading-relaxed text-fg outline-none placeholder:text-fg-subtle focus:border-violet-500/60"
-            />
-          </label>
-          <p class="text-[10.5px] leading-relaxed text-fg-subtle">原文和译文都会自动保存，提示词同时镜像成项目里的一条文本资源。</p>
+          <p class="mt-2 text-[10.5px] leading-relaxed text-fg-subtle">
+            原文和译文都会自动保存，提示词同时镜像成项目里的一条文本资源。
+          </p>
         </div>
       </section>
 
