@@ -24,6 +24,10 @@ server/aivideoj.exe
 .env.*
 !.env.example
 
+# 构建缓存与临时目录（AGENTS.md §0.3：统一放在工作区内，不入库）
+.cache/
+.tmp/
+
 # 本地数据（SQLite 与项目产物）
 data/
 *.db

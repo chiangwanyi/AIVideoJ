@@ -121,6 +121,10 @@ export interface Shot {
   /** 计划时长；有了主版本后，项目总时长优先用候选的真实片长 */
   durationSec: number
   note: string
+  /** 英文原始提示词：生成时直接喂模型 */
+  promptEn: string
+  /** 中文翻译：只给界面读，不参与生成 */
+  promptZh: string
   takes: ShotTake[]
   /** 0 表示还没有主版本 */
   primaryTakeId: number
@@ -134,6 +138,8 @@ export interface CreateShotInput {
   ratio?: Ratio
   durationSec?: number
   note?: string
+  promptEn?: string
+  promptZh?: string
 }
 
 export type UpdateShotInput = Partial<CreateShotInput>

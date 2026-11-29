@@ -8,7 +8,7 @@ import type { Project, ProjectTab, Ratio } from '../lib/types'
 import ProjectResources from './ProjectResources.vue'
 import ProjectShots from './ProjectShots.vue'
 
-const props = defineProps<{ id: number; tab: ProjectTab }>()
+const props = defineProps<{ id: number; tab: ProjectTab; shotId?: number }>()
 
 const project = ref<Project | null>(null)
 const error = ref('')
@@ -57,7 +57,10 @@ const NAV: { key: ProjectTab; label: string; icon: string; pending?: boolean }[]
   },
 ]
 
-const currentLabel = computed(() => NAV.find((n) => n.key === props.tab)?.label ?? '概览')
+const currentLabel = computed(() => {
+  if (props.tab === 'shots' && props.shotId) return '分镜详情'
+  return NAV.find((n) => n.key === props.tab)?.label ?? '概览'
+})
 
 function href(key: ProjectTab): string {
   return key === 'overview' ? `#/p/${props.id}` : `#/p/${props.id}/${key}`
@@ -170,6 +173,7 @@ const PENDING_DESC: Record<string, string> = {
           <ProjectShots
             v-else-if="tab === 'shots'"
             :project-id="id"
+            :shot-id="shotId ?? 0"
             :default-ratio="(project.defaultRatio as Ratio)"
           />
 

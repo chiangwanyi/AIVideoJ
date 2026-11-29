@@ -25,12 +25,13 @@ SQLite 驱动选纯 Go 的 `modernc.org/sqlite` 而不是 `mattn/go-sqlite3`，�
 ```
 AIVideoJ/                   # ← npm/pnpm 项目根，依赖装在根 node_modules
 ├── src/
-│   ├── App.vue             # 壳 + 极简 hash 路由（#/ 项目列表，#/p/:id 项目内）
+│   ├── App.vue             # 壳 + 极简 hash 路由（#/ 项目列表，#/p/:id 项目内，#/p/:id/shots/:sid 分镜详情）
 │   ├── views/
 │   │   ├── ProjectListView.vue  # 首页项目模块：列表 / 新建 / 编辑 / 删除
 │   │   ├── ProjectView.vue      # 项目壳：侧栏子模块导航（概览 / 资源 / 分镜…）
 │   │   ├── ProjectResources.vue # 资源子模块：上传 / 筛选 / 预览 / 删除
-│   │   └── ProjectShots.vue     # 分镜子模块：网格 / 拖拽排序 / 候选管理
+│   │   ├── ProjectShots.vue     # 分镜子模块：网格 / 拖拽排序 / 新建
+│   │   └── ShotDetail.vue       # 分镜详情页：预览 / 候选 / 中英提示词对照
 │   ├── components/
 │   │   ├── ProjectCard.vue      # 项目卡片
 │   │   ├── ProjectDialog.vue    # 新建 / 编辑弹窗
@@ -42,7 +43,6 @@ AIVideoJ/                   # ← npm/pnpm 项目根，依赖装在根 node_modu
 │   │   ├── ResourceTextDialog.vue # 手写文本入库
 │   │   ├── ShotCard.vue         # 分镜卡片（主版本首帧 / 状态 / 候选点）
 │   │   ├── ShotDialog.vue       # 新建 / 编辑分镜
-│   │   ├── ShotDetailDialog.vue # 分镜详情：预览 / 候选切换 / 添加候选
 │   │   ├── ThemeToggle.vue      # 深色 / 浅色主题切换按钮
 │   │   └── ConfirmDialog.vue    # 二次确认
 │   ├── lib/
@@ -217,6 +217,7 @@ curl -X POST http://127.0.0.1:8080/api/projects \
 1. **首页项目模块** —— SQLite 存储 + 列表 / 新建 / 编辑 / 删除 / 排序；
 2. **项目内「资源」子模块** —— 视频 / 图片 / 音频 / 文本上传落盘，按类型筛选、在线预览（视频可拖进度条、图片按原比例看大图）、下载、删除；路由 `#/p/<id>/resources`；
 3. **项目内「分镜」子模块** —— 分镜 CRUD、拖拽排序、候选版本管理（挂资源 / 切换主版本 / 移除候选）、计划时长与成片时长统计；路由 `#/p/<id>/shots`；
+   分镜详情是**独立页面**（`#/p/<id>/shots/<sid>`）而不是弹窗：左边主版本预览与候选条，右边参数与添加候选；类型为 `T2VA` 时额外给一块提示词窗口，左栏英文原始提示词（直接喂模型），右栏中文翻译（只读用），两栏独立保存；
 4. **视频编辑器** —— 资源卡片上的铅笔图标进入，PR 式时间轴（尺标 / 胶片条 / 播放头 / 可拖入出点 / 逐帧步进 / 范围循环），三条产出：截取片段、抽取单帧、提取音频。
 
 编辑器的几个约定：

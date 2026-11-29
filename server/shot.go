@@ -28,6 +28,8 @@ type Shot struct {
 	Ratio         string    `json:"ratio"`
 	DurationSec   float64   `json:"durationSec"` // 计划时长，候选缺失时用于估算成片长度
 	Note          string    `json:"note"`
+	PromptEN      string    `json:"promptEn"` // 英文原始提示词，生成时直接喂模型
+	PromptZH      string    `json:"promptZh"` // 中文翻译，只用于界面阅读
 	Takes         []Take    `json:"takes"`
 	PrimaryTakeID int64     `json:"primaryTakeId"` // 0 表示还没选主版本
 	CreatedAt     time.Time `json:"createdAt"`
@@ -64,9 +66,10 @@ func badShotInput(format string, args ...any) error {
 }
 
 const (
-	shotNameMaxLen  = 80
-	shotNoteMaxLen  = 500
-	shotDurationMax = 600
+	shotNameMaxLen   = 80
+	shotNoteMaxLen   = 500
+	shotPromptMaxLen = 4000
+	shotDurationMax  = 600
 )
 
 // 分镜类型：决定生成时用哪套模板、需要哪些输入素材。
@@ -101,7 +104,8 @@ const takeColumns = `
 // 分镜数量在本地单机工具里不会大到需要分页，一次取全比让前端多次请求简单。
 func (s *shotStore) list(projectID int64) ([]Shot, error) {
 	rows, err := s.db.Query(`
-		SELECT id, project_id, position, name, shot_type, ratio, duration_sec, note, created_at, updated_at
+		SELECT id, project_id, position, name, shot_type, ratio, duration_sec, note,
+		       prompt_en, prompt_zh, created_at, updated_at
 		FROM shots WHERE project_id = ? ORDER BY position ASC, id ASC`, projectID)
 	if err != nil {
 		return nil, fmt.Errorf("查询分镜列表: %w", err)
@@ -165,7 +169,8 @@ func (s *shotStore) takesForProject(projectID int64) ([]Take, error) {
 
 func (s *shotStore) get(projectID, shotID int64) (Shot, error) {
 	row := s.db.QueryRow(`
-		SELECT id, project_id, position, name, shot_type, ratio, duration_sec, note, created_at, updated_at
+		SELECT id, project_id, position, name, shot_type, ratio, duration_sec, note,
+		       prompt_en, prompt_zh, created_at, updated_at
 		FROM shots WHERE project_id = ? AND id = ?`, projectID, shotID)
 	sh, err := scanShot(row)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -206,6 +211,8 @@ type shotInput struct {
 	Ratio       string  `json:"ratio"`
 	DurationSec float64 `json:"durationSec"`
 	Note        string  `json:"note"`
+	PromptEN    string  `json:"promptEn"`
+	PromptZH    string  `json:"promptZh"`
 }
 
 func (s *shotStore) create(projectID int64, in shotInput, defaultRatio string) (Shot, error) {
@@ -223,9 +230,11 @@ func (s *shotStore) create(projectID int64, in shotInput, defaultRatio string) (
 
 	now := time.Now().UTC().Format(timeLayout)
 	res, err := s.db.Exec(`
-		INSERT INTO shots (project_id, position, name, shot_type, ratio, duration_sec, note, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		projectID, pos, in.Name, in.ShotType, in.Ratio, in.DurationSec, in.Note, now, now)
+		INSERT INTO shots (project_id, position, name, shot_type, ratio, duration_sec, note,
+		                   prompt_en, prompt_zh, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		projectID, pos, in.Name, in.ShotType, in.Ratio, in.DurationSec, in.Note,
+		in.PromptEN, in.PromptZH, now, now)
 	if err != nil {
 		return Shot{}, fmt.Errorf("创建分镜: %w", err)
 	}
@@ -244,6 +253,8 @@ type shotPatch struct {
 	Ratio       *string  `json:"ratio"`
 	DurationSec *float64 `json:"durationSec"`
 	Note        *string  `json:"note"`
+	PromptEN    *string  `json:"promptEn"`
+	PromptZH    *string  `json:"promptZh"`
 }
 
 func (s *shotStore) update(projectID, shotID int64, p shotPatch) (Shot, error) {
@@ -258,6 +269,8 @@ func (s *shotStore) update(projectID, shotID int64, p shotPatch) (Shot, error) {
 		Ratio:       cur.Ratio,
 		DurationSec: cur.DurationSec,
 		Note:        cur.Note,
+		PromptEN:    cur.PromptEN,
+		PromptZH:    cur.PromptZH,
 	}
 	if p.Name != nil {
 		in.Name = *p.Name
@@ -274,15 +287,22 @@ func (s *shotStore) update(projectID, shotID int64, p shotPatch) (Shot, error) {
 	if p.Note != nil {
 		in.Note = *p.Note
 	}
+	if p.PromptEN != nil {
+		in.PromptEN = *p.PromptEN
+	}
+	if p.PromptZH != nil {
+		in.PromptZH = *p.PromptZH
+	}
 	in, err = normalizeShotInput(in, cur.Ratio)
 	if err != nil {
 		return Shot{}, err
 	}
 
 	if _, err := s.db.Exec(`
-		UPDATE shots SET name = ?, shot_type = ?, ratio = ?, duration_sec = ?, note = ?, updated_at = ?
+		UPDATE shots SET name = ?, shot_type = ?, ratio = ?, duration_sec = ?, note = ?,
+		                 prompt_en = ?, prompt_zh = ?, updated_at = ?
 		WHERE project_id = ? AND id = ?`,
-		in.Name, in.ShotType, in.Ratio, in.DurationSec, in.Note,
+		in.Name, in.ShotType, in.Ratio, in.DurationSec, in.Note, in.PromptEN, in.PromptZH,
 		time.Now().UTC().Format(timeLayout), projectID, shotID); err != nil {
 		return Shot{}, fmt.Errorf("更新分镜: %w", err)
 	}
@@ -552,6 +572,15 @@ func normalizeShotInput(in shotInput, defaultRatio string) (shotInput, error) {
 	if utf8.RuneCountInString(in.Note) > shotNoteMaxLen {
 		return in, badShotInput("备注不能超过 %d 字", shotNoteMaxLen)
 	}
+	// 提示词只裁首尾空白，中间换行是分段语义，不能动。
+	in.PromptEN = strings.TrimSpace(in.PromptEN)
+	if utf8.RuneCountInString(in.PromptEN) > shotPromptMaxLen {
+		return in, badShotInput("英文提示词不能超过 %d 字", shotPromptMaxLen)
+	}
+	in.PromptZH = strings.TrimSpace(in.PromptZH)
+	if utf8.RuneCountInString(in.PromptZH) > shotPromptMaxLen {
+		return in, badShotInput("中文翻译不能超过 %d 字", shotPromptMaxLen)
+	}
 	if !allowedRatios[in.Ratio] {
 		in.Ratio = defaultRatio
 	}
@@ -568,7 +597,8 @@ func scanShot(sc scanner) (Shot, error) {
 	var sh Shot
 	var created, updated string
 	if err := sc.Scan(&sh.ID, &sh.ProjectID, &sh.Position, &sh.Name, &sh.ShotType,
-		&sh.Ratio, &sh.DurationSec, &sh.Note, &created, &updated); err != nil {
+		&sh.Ratio, &sh.DurationSec, &sh.Note, &sh.PromptEN, &sh.PromptZH,
+		&created, &updated); err != nil {
 		return Shot{}, err
 	}
 	sh.Takes = []Take{}

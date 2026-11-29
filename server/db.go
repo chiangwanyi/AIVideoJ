@@ -105,6 +105,8 @@ func migrate(db *sql.DB) error {
 			ratio        TEXT    NOT NULL DEFAULT '16:9',
 			duration_sec REAL    NOT NULL DEFAULT 0,
 			note         TEXT    NOT NULL DEFAULT '',
+			prompt_en    TEXT    NOT NULL DEFAULT '',
+			prompt_zh    TEXT    NOT NULL DEFAULT '',
 			created_at   TEXT    NOT NULL,
 			updated_at   TEXT    NOT NULL
 		)`,
@@ -135,6 +137,16 @@ func migrate(db *sql.DB) error {
 	// 旧 prompt 列不再读写，留着不影响插入（有 DEFAULT ''）。
 	if err := ensureColumn(db, "shots", "shot_type", "TEXT NOT NULL DEFAULT 'T2VA'"); err != nil {
 		return err
+	}
+	// 提示词分中英两列：英文原文直接喂模型，中文翻译只给用户看。
+	// 不复用旧 prompt 列 —— 它的语义不明（历史上存的是中文），拿来做英文原文会污染数据。
+	for _, c := range []struct{ name, decl string }{
+		{"prompt_en", "TEXT NOT NULL DEFAULT ''"},
+		{"prompt_zh", "TEXT NOT NULL DEFAULT ''"},
+	} {
+		if err := ensureColumn(db, "shots", c.name, c.decl); err != nil {
+			return err
+		}
 	}
 	return nil
 }

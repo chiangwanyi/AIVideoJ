@@ -1,17 +1,15 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
-import ConfirmDialog from '../components/ConfirmDialog.vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import ShotCard from '../components/ShotCard.vue'
-import ShotDetailDialog from '../components/ShotDetailDialog.vue'
 import ShotDialog from '../components/ShotDialog.vue'
+import ShotDetail from './ShotDetail.vue'
 import { api } from '../lib/api'
 import { formatDuration } from '../lib/format'
-import type { CreateShotInput, Ratio, Resource, Shot } from '../lib/types'
+import type { CreateShotInput, Ratio, Shot } from '../lib/types'
 
-const props = defineProps<{ projectId: number; defaultRatio: Ratio }>()
+const props = defineProps<{ projectId: number; defaultRatio: Ratio; shotId?: number }>()
 
 const shots = ref<Shot[]>([])
-const videos = ref<Resource[]>([])
 const loading = ref(true)
 const error = ref('')
 const notice = ref('')
@@ -20,12 +18,7 @@ async function load() {
   loading.value = true
   error.value = ''
   try {
-    const [list, resources] = await Promise.all([
-      api.listShots(props.projectId),
-      api.listResources(props.projectId),
-    ])
-    shots.value = list
-    videos.value = resources.filter((r) => r.kind === 'video')
+    shots.value = await api.listShots(props.projectId)
   } catch (e) {
     error.value = e instanceof Error ? e.message : String(e)
   } finally {
@@ -34,6 +27,14 @@ async function load() {
 }
 
 onMounted(load)
+
+// 从详情页返回时重新拉一次：详情里改了候选/提示词，列表的缓存就过期了
+watch(
+  () => props.shotId,
+  (id) => {
+    if (!id) void load()
+  },
+)
 
 const stats = computed(() => {
   const ready = shots.value.filter((s) => s.takes.some((t) => t.isPrimary)).length
@@ -45,124 +46,31 @@ const stats = computed(() => {
   return { count: shots.value.length, ready, duration }
 })
 
-function replaceShot(updated: Shot) {
-  const i = shots.value.findIndex((s) => s.id === updated.id)
-  if (i >= 0) shots.value[i] = updated
-}
+/* ---------- 新建（编辑走详情页） ---------- */
 
-/* ---------- 新建 / 编辑 ---------- */
-
-const editor = reactive({
-  open: false,
-  mode: 'create' as 'create' | 'edit',
-  shotId: 0,
-  busy: false,
-  error: '',
-})
-
-const editingShot = computed(() => shots.value.find((s) => s.id === editor.shotId) ?? null)
+const editor = reactive({ open: false, busy: false, error: '' })
 
 function openCreate() {
-  Object.assign(editor, { open: true, mode: 'create', shotId: 0, busy: false, error: '' })
+  Object.assign(editor, { open: true, busy: false, error: '' })
 }
 
-function openEdit(shot: Shot) {
-  detail.open = false
-  Object.assign(editor, { open: true, mode: 'edit', shotId: shot.id, busy: false, error: '' })
+/** 卡片点击 → 详情页路由，不再开弹窗 */
+function openDetail(shot: Shot) {
+  location.hash = `#/p/${props.projectId}/shots/${shot.id}`
 }
 
 async function submitShot(payload: CreateShotInput) {
   editor.busy = true
   editor.error = ''
   try {
-    if (editor.mode === 'edit' && editor.shotId) {
-      const updated = await api.updateShot(props.projectId, editor.shotId, payload)
-      replaceShot(updated)
-      editor.open = false
-      // 从详情里点「编辑」的，保存后回到详情，省得用户再点一次卡片
-      detail.open = true
-      detail.shotId = updated.id
-      notice.value = `已更新「${updated.name}」`
-    } else {
-      const created = await api.createShot(props.projectId, payload)
-      shots.value = [...shots.value, created]
-      editor.open = false
-      notice.value = `已创建「${created.name}」，从视频资源里挑一条挂成候选`
-    }
+    const created = await api.createShot(props.projectId, payload)
+    shots.value = [...shots.value, created]
+    editor.open = false
+    notice.value = `已创建「${created.name}」，从视频资源里挑一条挂成候选`
   } catch (e) {
     editor.error = e instanceof Error ? e.message : String(e)
   } finally {
     editor.busy = false
-  }
-}
-
-/* ---------- 详情 / 候选 ---------- */
-
-const detail = reactive({ open: false, shotId: 0, busy: false, error: '' })
-
-const detailShot = computed(() => shots.value.find((s) => s.id === detail.shotId) ?? null)
-
-function openDetail(shot: Shot) {
-  Object.assign(detail, { open: true, shotId: shot.id, busy: false, error: '' })
-}
-
-async function runDetail(action: () => Promise<Shot>, okText: string) {
-  detail.busy = true
-  detail.error = ''
-  try {
-    const updated = await action()
-    replaceShot(updated)
-    notice.value = okText
-  } catch (e) {
-    detail.error = e instanceof Error ? e.message : String(e)
-  } finally {
-    detail.busy = false
-  }
-}
-
-function onAddTake(payload: { resourceId: number; seed: number | null; note: string }) {
-  if (!detailShot.value) return
-  const sid = detailShot.value.id
-  void runDetail(() => api.addShotTake(props.projectId, sid, payload), '已添加候选')
-}
-
-function onSetPrimary(takeId: number) {
-  if (!detailShot.value) return
-  const sid = detailShot.value.id
-  void runDetail(() => api.setPrimaryTake(props.projectId, sid, takeId), '已切换主版本')
-}
-
-function onRemoveTake(takeId: number) {
-  if (!detailShot.value) return
-  const sid = detailShot.value.id
-  void runDetail(() => api.deleteShotTake(props.projectId, sid, takeId), '已移除候选（资源文件保留）')
-}
-
-/* ---------- 删除分镜 ---------- */
-
-const removing = reactive({ open: false, shotId: 0, busy: false, error: '' })
-
-const removingShot = computed(() => shots.value.find((s) => s.id === removing.shotId) ?? null)
-
-function askRemove() {
-  if (!detailShot.value) return
-  const shot = detailShot.value
-  detail.open = false
-  Object.assign(removing, { open: true, shotId: shot.id, busy: false, error: '' })
-}
-
-async function confirmRemove() {
-  removing.busy = true
-  removing.error = ''
-  try {
-    await api.deleteShot(props.projectId, removing.shotId)
-    // 删完序号会重排，直接整表拉一次比前端自己算靠谱
-    shots.value = await api.listShots(props.projectId)
-    removing.open = false
-    notice.value = '分镜已删除，候选记录一并清掉，视频文件还在资源里'
-  } catch (e) {
-    removing.error = e instanceof Error ? e.message : String(e)
-    removing.busy = false
   }
 }
 
@@ -214,7 +122,16 @@ async function onDragEnd() {
 </script>
 
 <template>
-  <div>
+  <!-- 分镜详情是独立页面，不再盖弹窗 -->
+  <ShotDetail
+    v-if="shotId"
+    :key="shotId"
+    :project-id="projectId"
+    :shot-id="shotId"
+    :default-ratio="defaultRatio"
+  />
+
+  <div v-else>
     <div class="flex items-start gap-3">
       <div class="min-w-0">
         <h2 class="text-[15px] font-semibold tracking-tight text-fg">分镜</h2>
@@ -307,43 +224,17 @@ async function onDragEnd() {
     </div>
 
     <p v-if="shots.length && !loading" class="mt-4 text-[11px] leading-relaxed text-fg-subtle">
-      点卡片管理候选：同一分镜的多次产出沉淀为候选，切换主版本不覆盖文件；拖拽卡片调整顺序，顺序即合成顺序。
+      点卡片进详情页管理候选与提示词：同一分镜的多次产出沉淀为候选，切换主版本不覆盖文件；拖拽卡片调整顺序，顺序即合成顺序。
     </p>
 
     <ShotDialog
       :open="editor.open"
-      :mode="editor.mode"
-      :shot="editingShot"
+      mode="create"
       :default-ratio="defaultRatio"
       :submitting="editor.busy"
       :error="editor.error"
       @close="editor.open = false"
       @submit="submitShot"
-    />
-
-    <ShotDetailDialog
-      :open="detail.open"
-      :shot="detailShot"
-      :videos="videos"
-      :busy="detail.busy"
-      :error="detail.error"
-      @close="detail.open = false"
-      @edit="detailShot && openEdit(detailShot)"
-      @remove="askRemove"
-      @add-take="onAddTake"
-      @set-primary="onSetPrimary"
-      @remove-take="onRemoveTake"
-    />
-
-    <ConfirmDialog
-      :open="removing.open"
-      title="删除分镜"
-      :message="`「${removingShot?.name ?? ''}」及其 ${removingShot?.takes.length ?? 0} 条候选记录会被删除；视频文件仍保留在资源里。${removing.error ? `（${removing.error}）` : ''}`"
-      confirm-text="删除"
-      danger
-      :busy="removing.busy"
-      @close="removing.open = false"
-      @confirm="confirmRemove"
     />
   </div>
 </template>
