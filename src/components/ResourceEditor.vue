@@ -383,14 +383,14 @@ const placeholderName = computed(() => {
         <div class="flex min-h-0 flex-1">
           <!-- 播放区 -->
           <div class="flex min-w-0 flex-1 flex-col">
-            <div class="relative grid min-h-0 flex-1 place-items-center overflow-hidden bg-black p-4">
+            <div class="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden bg-black p-4">
               <video
                 ref="video"
                 :src="resource.url"
                 :muted="muted"
                 preload="auto"
                 playsinline
-                class="max-h-full max-w-full bg-black"
+                class="block size-full bg-black object-contain"
                 @play="playing = true"
                 @pause="playing = false"
                 @click="togglePlay"
