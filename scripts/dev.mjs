@@ -87,7 +87,7 @@ process.on('SIGTERM', () => shutdown(0))
 process.on('SIGHUP', () => shutdown(0))
 
 log(`启动 Go 后端 http://127.0.0.1:${port} …`)
-const server = run('go', ['run', '.'], { cwd: serverDir })
+const server = run('go', ['run', './cmd/aivideoj'], { cwd: serverDir })
 server.on('error', (err) => {
   log('无法执行 go，确认 Go 已安装并在 PATH 中：', err.message)
   shutdown(1)

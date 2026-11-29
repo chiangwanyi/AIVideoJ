@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 
-# 把 server/ 编成 Android 的 c-shared 库（libaivideoj.so），丢进 APK 的原生库目录。
+# 把 server/cmd/aivideoj 编成 Android 的 c-shared 库（libaivideoj.so），丢进 APK 的原生库目录。
 #
 # 为什么是 c-shared 而不是可执行文件：Android 的 sandbox 不允许 app 从可写目录
 # exec 自己带来的二进制（targetSdk 29+ 起 SELinux 直接拒），Tauri 的 externalBin
@@ -97,7 +97,7 @@ go build \
     -buildmode=c-shared \
     -trimpath \
     -ldflags="-s -w -extldflags=-Wl,-z,max-page-size=16384" \
-    -o "$OUT_DIR/libaivideoj.so" .
+    -o "$OUT_DIR/libaivideoj.so" ./cmd/aivideoj
 
 echo "OK: $(du -h "$OUT_DIR/libaivideoj.so" | cut -f1)  $OUT_DIR/libaivideoj.so"
 

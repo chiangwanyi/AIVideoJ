@@ -67,23 +67,40 @@ AIVideoJ/                   # ← npm/pnpm 项目根，依赖装在根 node_modu
 ├── scripts/
 │   └── dev.mjs             # pnpm dev 的编排：先起 Go，健康检查通过再起 Vite
 ├── design/                 # 设计原型与说明（静态 HTML，不参与构建）
-└── server/                 # ← Go 模块，自带 go.mod，与 Node 构建完全解耦
-    ├── main.go             # 启动 / 路由装配 / 静态托管
-    ├── db.go               # 打开 SQLite + 建表迁移
-    ├── project.go          # Project 模型与 store（增删改查）
-    ├── api_project.go      # 项目相关 HTTP handler
-    ├── shot.go             # Shot / Take 模型与 store + 排序 / 主版本约束
-    ├── api_shot.go         # 分镜 CRUD / 排序 / 候选增删与主版本切换
-    ├── resource.go         # Resource 模型与 store + 扩展名白名单 + 资源目录约定
-    ├── api_resource.go     # 资源上传（multipart 流式落盘）/ 取文件（Range）/ 删除
-    ├── media.go            # ffprobe 元数据探测 + ffmpeg 调用（进度解析、错误提取）
-    ├── job.go              # 编辑任务的内存队列（并发上限 / 进度 / 清理）
-    ├── edit.go             # 编辑接口：元数据 / 胶片条 / 截取 / 抽帧 / 提音频 / 任务查询
-    ├── httpx.go            # JSON / CORS / 日志等中间件
-    ├── llm.go              # LlmConfig 模型与 store（全局配置，单条生效）
-    ├── api_llm.go          # 配置 CRUD / 启用切换 / 连通性测试（打一次 chat/completions）
-    └── task.go             # 早期内存任务演示（待被 ComfyUI 链路替换）
+└── server/                     # ← Go 模块，自带 go.mod，与 Node 构建完全解耦
+    ├── cmd/aivideoj/
+    │   ├── main.go             # 桌面 / 服务端入口（信号处理）
+    │   └── cshared.go          # Android 的 c-shared 入口（AIVideojStart 等导出）
+    └── internal/
+        ├── app/                # 进程装配：Config / DefaultConfig / Start / 关闭
+        │   ├── app.go
+        │   └── config.go
+        ├── api/                # HTTP 层：路由、参数解析、响应、错误映射
+        │   ├── server.go       # Server 依赖集合 + New
+        │   ├── router.go       # 路由表 + 静态托管（SPA 回落）
+        │   ├── respond.go      # JSON / CORS / 日志 / 错误响应
+        │   ├── project.go      # 项目接口
+        │   ├── resource.go     # 资源上传（multipart 流式落盘）/ 取文件（Range）/ 删除
+        │   ├── shot.go         # 分镜 CRUD / 排序 / 候选增删与主版本切换
+        │   ├── edit.go         # 时间轴编辑：元数据 / 胶片条 / 截取 / 抽帧 / 提音频 / 任务查询
+        │   ├── job.go          # 编辑任务内存队列（并发上限 / 进度 / 清理）
+        │   ├── llm.go          # 模型配置 CRUD / 启用切换 / 连通性测试
+        │   ├── caps.go         # 能力探测
+        │   └── videos.go       # 早期内存任务演示（待被 ComfyUI 链路替换）
+        ├── store/              # SQLite 持久层，只有这一层写 SQL
+        │   ├── db.go           # 打开数据库 + 建表迁移
+        │   ├── project.go      # Project 模型与增删改查
+        │   ├── resource.go     # Resource 模型 + 扩展名白名单 + 资源目录约定
+        │   ├── shot.go         # Shot / Take 模型 + 排序 / 主版本约束
+        │   └── llm.go          # LlmConfig 模型（全局配置，单条生效）
+        ├── media/              # ffprobe 元数据探测 + ffmpeg 调用（进度解析、错误提取）
+        │   └── media.go
+        └── id/                 # 短随机标识（文件名后缀、任务 ID）
+            └── id.go
 ```
+
+分层是一条直线：`cmd → app → api → store`，`api → media`、`store → id`，没有反向依赖。
+规矩只有一条——`api` 里不写 SQL，`store` 里不碰 HTTP。
 
 ## 数据
 
@@ -161,7 +178,7 @@ pnpm dev:web       # 只起 Vite，监听 :5173
 
 ```bash
 pnpm run build           # 产出 dist/
-pnpm run go:build        # 产出 server/bin/aivideoj
+pnpm run go:build        # 产出 server/bin/aivideoj（go build ./cmd/aivideoj）
 ```
 
 `server` 启动时会自动查找 `../dist` 或 `dist`，找到就用 Go 直接托管前端（含 SPA 回落到 index.html）；找不到只提供 API。
@@ -198,7 +215,7 @@ APK 里**不塞 ffmpeg**：移动端不做剪辑 / 抽帧 / 拆音频。但入�
 桌面端仍按 `GET /api/capabilities` 探测：没有 ffmpeg 时隐藏编辑入口。
 ComfyUI 和大模型本来就是 HTTP 服务，移动端填远程地址即可。
 
-`server/app.go` 是两种跑法的共同入口：桌面从环境变量拼配置（`DefaultConfig`），
+`server/internal/app` 是两种跑法的共同入口：桌面从环境变量拼配置（`DefaultConfig`），
 嵌入式由宿主显式传数据目录（Android 上进程 cwd 不可控，相对路径写不了数据）。
 用 `-tags cshared` 编出 c-shared 库，导出 `AIVideojStart` / `AIVideojAddr` /
 `AIVideojStop`。

@@ -1,4 +1,4 @@
-package main
+package store
 
 import (
 	"database/sql"
@@ -29,10 +29,10 @@ type LlmConfig struct {
 	UpdatedAt   time.Time `json:"updatedAt"`
 }
 
-var errLlmNotFound = errors.New("模型配置不存在")
+var ErrLlmNotFound = errors.New("模型配置不存在")
 
-// llmInput 是创建与局部更新共用的入参。指针区分「没传」和「传了空值」。
-type llmInput struct {
+// LlmInput 是创建与局部更新共用的入参。指针区分「没传」和「传了空值」。
+type LlmInput struct {
 	Name        *string  `json:"name"`
 	Provider    *string  `json:"provider"`
 	BaseURL     *string  `json:"baseUrl"`
@@ -45,15 +45,15 @@ type llmInput struct {
 
 const llmColumns = `id, name, provider, base_url, api_key, model, temperature, max_tokens, is_active, created_at, updated_at`
 
-type llmStore struct {
+type LlmStore struct {
 	db *sql.DB
 }
 
-func newLlmStore(db *sql.DB) *llmStore {
-	return &llmStore{db: db}
+func NewLlmStore(db *sql.DB) *LlmStore {
+	return &LlmStore{db: db}
 }
 
-func (s *llmStore) list() ([]LlmConfig, error) {
+func (s *LlmStore) List() ([]LlmConfig, error) {
 	rows, err := s.db.Query(`SELECT ` + llmColumns + ` FROM llm_configs ORDER BY is_active DESC, updated_at DESC, id DESC`)
 	if err != nil {
 		return nil, fmt.Errorf("查询模型配置: %w", err)
@@ -71,26 +71,26 @@ func (s *llmStore) list() ([]LlmConfig, error) {
 	return out, rows.Err()
 }
 
-func (s *llmStore) get(id int64) (LlmConfig, error) {
+func (s *LlmStore) Get(id int64) (LlmConfig, error) {
 	row := s.db.QueryRow(`SELECT `+llmColumns+` FROM llm_configs WHERE id = ?`, id)
 	c, err := scanLlm(row)
 	if errors.Is(err, sql.ErrNoRows) {
-		return LlmConfig{}, errLlmNotFound
+		return LlmConfig{}, ErrLlmNotFound
 	}
 	return c, err
 }
 
-// active 返回当前生效的配置，没有配置时返回 errLlmNotFound —— 调用方据此提示「先去配模型」。
-func (s *llmStore) active() (LlmConfig, error) {
+// active 返回当前生效的配置，没有配置时返回 ErrLlmNotFound —— 调用方据此提示「先去配模型」。
+func (s *LlmStore) Active() (LlmConfig, error) {
 	row := s.db.QueryRow(`SELECT ` + llmColumns + ` FROM llm_configs WHERE is_active = 1 ORDER BY id LIMIT 1`)
 	c, err := scanLlm(row)
 	if errors.Is(err, sql.ErrNoRows) {
-		return LlmConfig{}, errLlmNotFound
+		return LlmConfig{}, ErrLlmNotFound
 	}
 	return c, err
 }
 
-func (s *llmStore) create(in llmInput) (LlmConfig, error) {
+func (s *LlmStore) Create(in LlmInput) (LlmConfig, error) {
 	c := LlmConfig{
 		Name:        derefString(in.Name),
 		Provider:    derefString(in.Provider),
@@ -132,11 +132,11 @@ func (s *llmStore) create(in llmInput) (LlmConfig, error) {
 	if err != nil {
 		return LlmConfig{}, fmt.Errorf("读取新配置 ID: %w", err)
 	}
-	return s.get(id)
+	return s.Get(id)
 }
 
-func (s *llmStore) update(id int64, in llmInput) (LlmConfig, error) {
-	cur, err := s.get(id)
+func (s *LlmStore) Update(id int64, in LlmInput) (LlmConfig, error) {
+	cur, err := s.Get(id)
 	if err != nil {
 		return LlmConfig{}, err
 	}
@@ -178,10 +178,10 @@ func (s *llmStore) update(id int64, in llmInput) (LlmConfig, error) {
 		cur.Temperature, cur.MaxTokens, time.Now().UTC().Format(timeLayout), id); err != nil {
 		return LlmConfig{}, fmt.Errorf("更新模型配置: %w", err)
 	}
-	return s.get(id)
+	return s.Get(id)
 }
 
-func (s *llmStore) delete(id int64) error {
+func (s *LlmStore) Delete(id int64) error {
 	res, err := s.db.Exec(`DELETE FROM llm_configs WHERE id = ?`, id)
 	if err != nil {
 		return fmt.Errorf("删除模型配置: %w", err)
@@ -191,15 +191,15 @@ func (s *llmStore) delete(id int64) error {
 		return fmt.Errorf("删除模型配置: %w", err)
 	}
 	if n == 0 {
-		return errLlmNotFound
+		return ErrLlmNotFound
 	}
 	return nil
 }
 
 // setActive 保证全局只有一条生效配置：先清再置，放在事务里做，
 // 别指望应用层每次都记得把别的行关掉。
-func (s *llmStore) setActive(id int64) (LlmConfig, error) {
-	if _, err := s.get(id); err != nil {
+func (s *LlmStore) SetActive(id int64) (LlmConfig, error) {
+	if _, err := s.Get(id); err != nil {
 		return LlmConfig{}, err
 	}
 	tx, err := s.db.Begin()
@@ -218,7 +218,7 @@ func (s *llmStore) setActive(id int64) (LlmConfig, error) {
 	if err := tx.Commit(); err != nil {
 		return LlmConfig{}, fmt.Errorf("提交启用: %w", err)
 	}
-	return s.get(id)
+	return s.Get(id)
 }
 
 func normalizeLlm(c *LlmConfig) error {

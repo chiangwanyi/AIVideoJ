@@ -1,25 +1,13 @@
-package main
+package store
 
 import (
 	"database/sql"
 	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
 
 	_ "modernc.org/sqlite"
 )
-
-// 默认数据库位置：进程工作目录下的 data/aivideoj.db
-// 可用 AIVIDEOJ_DB 覆盖（传绝对路径最稳）。
-const defaultDBPath = "data/aivideoj.db"
-
-func dbPath() string {
-	if p := strings.TrimSpace(os.Getenv("AIVIDEOJ_DB")); p != "" {
-		return p
-	}
-	return defaultDBPath
-}
 
 // sqliteDSN 组装 DSN。app_id 没用上，pragma 通过 _pragma 传给驱动。
 // WAL + busy_timeout 是为了避免「并发读写时 database is locked」。
@@ -36,7 +24,7 @@ func sqliteDSN(path string) string {
 	)
 }
 
-func openDB(path string) (*sql.DB, error) {
+func OpenDB(path string) (*sql.DB, error) {
 	if dir := filepath.Dir(path); dir != "" && dir != "." {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			return nil, fmt.Errorf("创建数据库目录 %s: %w", dir, err)
@@ -80,7 +68,7 @@ func migrate(db *sql.DB) error {
 		`CREATE INDEX IF NOT EXISTS idx_projects_updated ON projects(updated_at DESC)`,
 		`CREATE INDEX IF NOT EXISTS idx_projects_name ON projects(name)`,
 		// 资源表只存元数据，文件本体在 data/resources/<projectId>/ 下。
-		// ON DELETE CASCADE 保证删项目时记录跟着走（磁盘目录由 resourceStore.purge 清）。
+		// ON DELETE CASCADE 保证删项目时记录跟着走（磁盘目录由 ResourceStore.purge 清）。
 		`CREATE TABLE IF NOT EXISTS resources (
 			id          INTEGER PRIMARY KEY AUTOINCREMENT,
 			project_id  INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,

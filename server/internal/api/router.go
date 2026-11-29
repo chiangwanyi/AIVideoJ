@@ -1,0 +1,95 @@
+package api
+
+import (
+	"log"
+	"net/http"
+	"os"
+	"path/filepath"
+)
+
+// Handler 返回可以直接挂到 http.Server 上的处理器：业务路由 + 中间件 + 可选的静态前端。
+// distDirs 为空表示不托管前端（嵌入式场景，前端在 APK 里由 WebView 自己加载）。
+func (s *Server) Handler(distDirs []string) http.Handler {
+	return withLog(withCORS(s.routes(distDirs)))
+}
+
+// routes 装配全部接口。
+func (s *Server) routes(distDirs []string) *http.ServeMux {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /api/health", health)
+	mux.HandleFunc("GET /api/capabilities", s.getCapabilities)
+
+	// 项目
+	mux.HandleFunc("GET /api/projects", s.listProjects)
+	mux.HandleFunc("POST /api/projects", s.createProject)
+	mux.HandleFunc("GET /api/projects/{id}", s.getProject)
+	mux.HandleFunc("PATCH /api/projects/{id}", s.updateProject)
+	mux.HandleFunc("DELETE /api/projects/{id}", s.deleteProject)
+
+	// 资源（项目内的视频 / 音频 / 文本）
+	mux.HandleFunc("GET /api/projects/{id}/resources", s.listResources)
+	mux.HandleFunc("POST /api/projects/{id}/resources", s.uploadResources)
+	mux.HandleFunc("POST /api/projects/{id}/resources/text", s.createTextResource)
+	mux.HandleFunc("GET /api/projects/{id}/resources/{rid}/file", s.serveResourceFile)
+	mux.HandleFunc("DELETE /api/projects/{id}/resources/{rid}", s.deleteResource)
+
+	// 视频编辑（时间轴）：元数据 / 胶片条 / 截取 / 抽帧 / 提音频，产物落成新资源
+	mux.HandleFunc("GET /api/projects/{id}/resources/{rid}/media", s.resourceMedia)
+	mux.HandleFunc("GET /api/projects/{id}/resources/{rid}/filmstrip", s.resourceFilmstrip)
+	mux.HandleFunc("POST /api/projects/{id}/resources/{rid}/clip", s.clipResource)
+	mux.HandleFunc("POST /api/projects/{id}/resources/{rid}/frame", s.frameResource)
+	mux.HandleFunc("POST /api/projects/{id}/resources/{rid}/audio", s.audioResource)
+	mux.HandleFunc("GET /api/jobs/{jid}", s.getJob)
+
+	// 分镜与候选：分镜排序即成片顺序，候选是同一分镜的多个版本
+	mux.HandleFunc("GET /api/projects/{id}/shots", s.listShots)
+	mux.HandleFunc("POST /api/projects/{id}/shots", s.createShot)
+	mux.HandleFunc("POST /api/projects/{id}/shots/reorder", s.reorderShots)
+	mux.HandleFunc("PATCH /api/projects/{id}/shots/{sid}", s.updateShot)
+	mux.HandleFunc("DELETE /api/projects/{id}/shots/{sid}", s.deleteShot)
+	mux.HandleFunc("POST /api/projects/{id}/shots/{sid}/takes", s.addShotTake)
+	mux.HandleFunc("DELETE /api/projects/{id}/shots/{sid}/takes/{tid}", s.deleteShotTake)
+	mux.HandleFunc("POST /api/projects/{id}/shots/{sid}/takes/{tid}/primary", s.setPrimaryTake)
+
+	// 早期演示任务，等 ComfyUI 接入后替换
+	mux.HandleFunc("GET /api/videos", s.listTasks)
+	mux.HandleFunc("POST /api/videos", s.createTask)
+
+	// 大模型接入配置：全局设置，不挂项目
+	mux.HandleFunc("GET /api/llm/configs", s.listLlmConfigs)
+	mux.HandleFunc("POST /api/llm/configs", s.createLlmConfig)
+	mux.HandleFunc("PATCH /api/llm/configs/{lid}", s.updateLlmConfig)
+	mux.HandleFunc("DELETE /api/llm/configs/{lid}", s.deleteLlmConfig)
+	mux.HandleFunc("POST /api/llm/configs/{lid}/activate", s.activateLlmConfig)
+	mux.HandleFunc("POST /api/llm/configs/{lid}/test", s.testLlmConfig)
+
+	// 生产模式下（前端已 build）由 Go 直接托管 dist；开发时前端走 Vite dev server。
+	// 从项目根跑服务时是 ../dist，编译后在别处跑则可能是同级的 dist。
+	for _, dir := range distDirs {
+		if h, ok := spaHandler(dir); ok {
+			mux.Handle("/", h)
+			log.Printf("serving frontend from %s", dir)
+			break
+		}
+	}
+	return mux
+}
+
+// spaHandler 托管前端构建产物，未命中的路径回落到 index.html（前端路由友好）。
+func spaHandler(root string) (http.Handler, bool) {
+	info, err := os.Stat(root)
+	if err != nil || !info.IsDir() {
+		return nil, false
+	}
+	fs := http.FileServer(http.Dir(root))
+	index := filepath.Join(root, "index.html")
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/" {
+			if _, err := os.Stat(filepath.Join(root, filepath.Clean(r.URL.Path))); err == nil {
+				fs.ServeHTTP(w, r)
+				return
+			}
+		}
+		http.ServeFile(w, r, index)
+	}), true
+}

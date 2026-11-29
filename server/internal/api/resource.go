@@ -1,4 +1,4 @@
-package main
+package api
 
 import (
 	"errors"
@@ -12,6 +12,8 @@ import (
 	"strconv"
 	"strings"
 	"unicode/utf8"
+
+	"aivideoj/server/internal/store"
 )
 
 const (
@@ -21,17 +23,17 @@ const (
 )
 
 // GET /api/projects/{id}/resources
-func (s *server) listResources(w http.ResponseWriter, r *http.Request) {
+func (s *Server) listResources(w http.ResponseWriter, r *http.Request) {
 	pid, ok := pathID(w, r)
 	if !ok {
 		return
 	}
-	if _, err := s.projects.get(pid); err != nil {
+	if _, err := s.projects.Get(pid); err != nil {
 		handleStoreError(w, err)
 		return
 	}
 
-	items, err := s.resources.list(pid)
+	items, err := s.resources.List(pid)
 	if err != nil {
 		logServerError("查询资源列表", err)
 		writeError(w, http.StatusInternalServerError, "读取资源列表失败")
@@ -42,12 +44,12 @@ func (s *server) listResources(w http.ResponseWriter, r *http.Request) {
 
 // POST /api/projects/{id}/resources
 // multipart/form-data，一个或多个文件字段；类型由扩展名判定，不走 Content-Type 猜。
-func (s *server) uploadResources(w http.ResponseWriter, r *http.Request) {
+func (s *Server) uploadResources(w http.ResponseWriter, r *http.Request) {
 	pid, ok := pathID(w, r)
 	if !ok {
 		return
 	}
-	if _, err := s.projects.get(pid); err != nil {
+	if _, err := s.projects.Get(pid); err != nil {
 		handleStoreError(w, err)
 		return
 	}
@@ -58,13 +60,13 @@ func (s *server) uploadResources(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "需要 multipart/form-data 上传")
 		return
 	}
-	if _, err := s.resources.ensureProjectDir(pid); err != nil {
+	if _, err := s.resources.EnsureProjectDir(pid); err != nil {
 		logServerError("准备资源目录", err)
 		writeError(w, http.StatusInternalServerError, "创建资源目录失败")
 		return
 	}
 
-	var items []Resource
+	var items []store.Resource
 	var problems []string
 
 	for {
@@ -101,25 +103,25 @@ func (s *server) uploadResources(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, map[string]any{"items": items, "errors": problems})
 }
 
-func (s *server) saveResourcePart(pid int64, part *multipart.Part) (Resource, error) {
+func (s *Server) saveResourcePart(pid int64, part *multipart.Part) (store.Resource, error) {
 	filename := part.FileName()
-	display := sanitizeFilename(filename)
+	display := store.SanitizeFilename(filename)
 	if display == "" {
-		return Resource{}, fmt.Errorf("「%s」文件名不合法", filename)
+		return store.Resource{}, fmt.Errorf("「%s」文件名不合法", filename)
 	}
 
 	ext := strings.ToLower(path.Ext(display))
-	kind, ok := kindOf(ext)
+	kind, ok := store.KindOf(ext)
 	if !ok {
-		return Resource{}, fmt.Errorf("「%s」不是支持的格式，只收视频 / 图片 / 音频 / 文本", display)
+		return store.Resource{}, fmt.Errorf("「%s」不是支持的格式，只收视频 / 图片 / 音频 / 文本", display)
 	}
 
-	stored := storedName(ext)
-	full := s.resources.filePath(pid, stored)
+	stored := store.StoredName(ext)
+	full := s.resources.FilePath(pid, stored)
 	dst, err := os.OpenFile(full, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644)
 	if err != nil {
 		logServerError("创建资源文件", err)
-		return Resource{}, fmt.Errorf("「%s」写入磁盘失败", display)
+		return store.Resource{}, fmt.Errorf("「%s」写入磁盘失败", display)
 	}
 
 	// 多读 1 字节用来判断是否超限，避免 LimitReader 静默截断成半个视频。
@@ -129,42 +131,42 @@ func (s *server) saveResourcePart(pid int64, part *multipart.Part) (Resource, er
 	if copyErr != nil {
 		os.Remove(full)
 		if strings.Contains(copyErr.Error(), "request body too large") {
-			return Resource{}, fmt.Errorf("「%s」超过单次上传上限 4 GiB", display)
+			return store.Resource{}, fmt.Errorf("「%s」超过单次上传上限 4 GiB", display)
 		}
 		logServerError("写入资源文件", copyErr)
-		return Resource{}, fmt.Errorf("「%s」写入磁盘失败", display)
+		return store.Resource{}, fmt.Errorf("「%s」写入磁盘失败", display)
 	}
 	if size > maxResourceFileSize {
 		os.Remove(full)
-		return Resource{}, fmt.Errorf("「%s」超过单文件上限 2 GiB", display)
+		return store.Resource{}, fmt.Errorf("「%s」超过单文件上限 2 GiB", display)
 	}
 	if closeErr != nil {
 		os.Remove(full)
 		logServerError("写入资源文件", closeErr)
-		return Resource{}, fmt.Errorf("「%s」写入磁盘失败", display)
+		return store.Resource{}, fmt.Errorf("「%s」写入磁盘失败", display)
 	}
 	if size == 0 {
 		os.Remove(full)
-		return Resource{}, fmt.Errorf("「%s」是空文件", display)
+		return store.Resource{}, fmt.Errorf("「%s」是空文件", display)
 	}
 
-	res, err := s.resources.create(pid, display, kind, ext, mimeOf(ext, kind), stored, size)
+	res, err := s.resources.Create(pid, display, kind, ext, store.MimeOf(ext, kind), stored, size)
 	if err != nil {
 		os.Remove(full)
 		logServerError("保存资源记录", err)
-		return Resource{}, fmt.Errorf("「%s」保存失败", display)
+		return store.Resource{}, fmt.Errorf("「%s」保存失败", display)
 	}
 	return res, nil
 }
 
 // POST /api/projects/{id}/resources/text
 // 直接写一段文本进资源目录（不经过上传表单），body {name, content}。
-func (s *server) createTextResource(w http.ResponseWriter, r *http.Request) {
+func (s *Server) createTextResource(w http.ResponseWriter, r *http.Request) {
 	pid, ok := pathID(w, r)
 	if !ok {
 		return
 	}
-	if _, err := s.projects.get(pid); err != nil {
+	if _, err := s.projects.Get(pid); err != nil {
 		handleStoreError(w, err)
 		return
 	}
@@ -200,13 +202,13 @@ func (s *server) createTextResource(w http.ResponseWriter, r *http.Request) {
 	}
 	display := base + ".txt"
 
-	if _, err := s.resources.ensureProjectDir(pid); err != nil {
+	if _, err := s.resources.EnsureProjectDir(pid); err != nil {
 		logServerError("准备资源目录", err)
 		writeError(w, http.StatusInternalServerError, "创建资源目录失败")
 		return
 	}
-	stored := storedName(".txt")
-	full := s.resources.filePath(pid, stored)
+	stored := store.StoredName(".txt")
+	full := s.resources.FilePath(pid, stored)
 
 	content := req.Content
 	if err := os.WriteFile(full, []byte(content), 0o644); err != nil {
@@ -215,7 +217,7 @@ func (s *server) createTextResource(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	res, err := s.resources.create(pid, display, kindText, ".txt", mimeOf(".txt", kindText), stored, int64(len(content)))
+	res, err := s.resources.Create(pid, display, store.KindText, ".txt", store.MimeOf(".txt", store.KindText), stored, int64(len(content)))
 	if err != nil {
 		os.Remove(full)
 		logServerError("保存资源记录", err)
@@ -226,13 +228,13 @@ func (s *server) createTextResource(w http.ResponseWriter, r *http.Request) {
 }
 
 func kindIsText(ext string) bool {
-	k, ok := kindOf(ext)
-	return ok && k == kindText
+	k, ok := store.KindOf(ext)
+	return ok && k == store.KindText
 }
 
 // GET /api/projects/{id}/resources/{rid}/file
 // 走 ServeContent：支持 Range，<video> 才能拖动进度条；?download=1 转成附件下载。
-func (s *server) serveResourceFile(w http.ResponseWriter, r *http.Request) {
+func (s *Server) serveResourceFile(w http.ResponseWriter, r *http.Request) {
 	pid, ok := pathID(w, r)
 	if !ok {
 		return
@@ -242,13 +244,13 @@ func (s *server) serveResourceFile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	res, err := s.resources.get(pid, rid)
+	res, err := s.resources.Get(pid, rid)
 	if err != nil {
 		handleResourceError(w, err)
 		return
 	}
 
-	f, err := os.Open(s.resources.filePath(pid, res.Stored))
+	f, err := os.Open(s.resources.FilePath(pid, res.Stored))
 	if err != nil {
 		logServerError("打开资源文件 "+res.Stored, err)
 		writeError(w, http.StatusNotFound, "资源文件已丢失（可能被手工删掉了）")
@@ -270,7 +272,7 @@ func (s *server) serveResourceFile(w http.ResponseWriter, r *http.Request) {
 }
 
 // DELETE /api/projects/{id}/resources/{rid}
-func (s *server) deleteResource(w http.ResponseWriter, r *http.Request) {
+func (s *Server) deleteResource(w http.ResponseWriter, r *http.Request) {
 	pid, ok := pathID(w, r)
 	if !ok {
 		return
@@ -280,12 +282,12 @@ func (s *server) deleteResource(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if _, err := s.resources.delete(pid, rid); err != nil {
+	if _, err := s.resources.Delete(pid, rid); err != nil {
 		handleResourceError(w, err)
 		return
 	}
 	// 引用这条资源的分镜候选已随外键级联删除，补一下各分镜的主版本。
-	s.shots.reconcile(pid)
+	s.shots.Reconcile(pid)
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -300,7 +302,7 @@ func pathInt(w http.ResponseWriter, r *http.Request, key, errMsg string) (int64,
 }
 
 func handleResourceError(w http.ResponseWriter, err error) {
-	if errors.Is(err, errResourceNotFound) {
+	if errors.Is(err, store.ErrResourceNotFound) {
 		writeError(w, http.StatusNotFound, "资源不存在")
 		return
 	}

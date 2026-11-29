@@ -1,7 +1,7 @@
 //go:build !cshared
 
-// 桌面 / 服务端入口。嵌入式（Android 的 c-shared 库）走 cshared.go，
-// 两个入口共用 app.go 里的 Start。
+// 桌面 / 服务端入口。嵌入式（Android 的 c-shared 库）走同目录的 cshared.go，
+// 两个入口共用 internal/app 里的 Start。
 package main
 
 import (
@@ -9,10 +9,12 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
+
+	"aivideoj/server/internal/app"
 )
 
 func main() {
-	app, err := Start(DefaultConfig())
+	srv, err := app.Start(app.DefaultConfig())
 	if err != nil {
 		log.Fatalf("%v", err)
 	}
@@ -21,7 +23,7 @@ func main() {
 	signal.Notify(sig, os.Interrupt, syscall.SIGTERM)
 	<-sig
 
-	if err := app.Close(); err != nil {
+	if err := srv.Close(); err != nil {
 		log.Printf("关闭时出错: %v", err)
 	}
 }

@@ -7,11 +7,11 @@
   "scripts": {
     "dev": "node scripts/dev.mjs",
     "dev:web": "vite",
-    "dev:server": "cd server && go run .",
+    "dev:server": "cd server && go run ./cmd/aivideoj",
     "build": "vue-tsc -b && vite build",
     "preview": "vite preview",
     "typecheck": "vue-tsc -b",
-    "go:build": "cd server && go build -o bin/aivideoj .",
+    "go:build": "cd server && go build -o bin/aivideoj ./cmd/aivideoj",
     "tauri": "tauri"
   },
   "dependencies": {

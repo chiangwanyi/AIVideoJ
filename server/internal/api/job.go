@@ -1,9 +1,12 @@
-package main
+package api
 
 import (
 	"context"
 	"sync"
 	"time"
+
+	"aivideoj/server/internal/id"
+	"aivideoj/server/internal/store"
 )
 
 // 编辑任务：剪辑 / 抽帧 / 拆音频都是 ffmpeg 长时间跑，同步等会把 HTTP 连接吊住。
@@ -28,15 +31,15 @@ const (
 )
 
 type Job struct {
-	ID         string    `json:"id"`
-	Kind       string    `json:"kind"`
-	Status     string    `json:"status"`
-	Progress   float64   `json:"progress"`
-	Message    string    `json:"message"`
-	Error      string    `json:"error"`
-	Resource   *Resource `json:"resource,omitempty"`
-	CreatedAt  time.Time `json:"createdAt"`
-	FinishedAt time.Time `json:"finishedAt"`
+	ID         string          `json:"id"`
+	Kind       string          `json:"kind"`
+	Status     string          `json:"status"`
+	Progress   float64         `json:"progress"`
+	Message    string          `json:"message"`
+	Error      string          `json:"error"`
+	Resource   *store.Resource `json:"resource,omitempty"`
+	CreatedAt  time.Time       `json:"createdAt"`
+	FinishedAt time.Time       `json:"finishedAt"`
 }
 
 type jobStore struct {
@@ -55,7 +58,7 @@ func (s *jobStore) add(kind, message string) Job {
 	s.gcLocked()
 
 	j := &Job{
-		ID:        randHex(8),
+		ID:        id.Hex(8),
 		Kind:      kind,
 		Status:    jobQueued,
 		Message:   message,
@@ -102,7 +105,7 @@ func (s *jobStore) progress(id string, p float64) {
 	})
 }
 
-func (s *jobStore) succeed(id string, res Resource) {
+func (s *jobStore) succeed(id string, res store.Resource) {
 	s.update(id, func(j *Job) {
 		j.Status = jobDone
 		j.Progress = 1

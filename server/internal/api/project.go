@@ -1,15 +1,17 @@
-package main
+package api
 
 import (
 	"errors"
 	"net/http"
 	"strconv"
+
+	"aivideoj/server/internal/store"
 )
 
 // GET /api/projects?sort=updated|created|name
-func (s *server) listProjects(w http.ResponseWriter, r *http.Request) {
+func (s *Server) listProjects(w http.ResponseWriter, r *http.Request) {
 	sort := r.URL.Query().Get("sort")
-	items, err := s.projects.list(sort)
+	items, err := s.projects.List(sort)
 	if err != nil {
 		logServerError("查询项目列表", err)
 		writeError(w, http.StatusInternalServerError, "读取项目列表失败")
@@ -19,7 +21,7 @@ func (s *server) listProjects(w http.ResponseWriter, r *http.Request) {
 }
 
 // POST /api/projects
-func (s *server) createProject(w http.ResponseWriter, r *http.Request) {
+func (s *Server) createProject(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Name         string `json:"name"`
 		Description  string `json:"description"`
@@ -30,7 +32,7 @@ func (s *server) createProject(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	p, err := s.projects.create(req.Name, req.Description, req.DefaultRatio)
+	p, err := s.projects.Create(req.Name, req.Description, req.DefaultRatio)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
@@ -39,12 +41,12 @@ func (s *server) createProject(w http.ResponseWriter, r *http.Request) {
 }
 
 // GET /api/projects/{id}
-func (s *server) getProject(w http.ResponseWriter, r *http.Request) {
+func (s *Server) getProject(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(w, r)
 	if !ok {
 		return
 	}
-	p, err := s.projects.get(id)
+	p, err := s.projects.Get(id)
 	if err != nil {
 		handleStoreError(w, err)
 		return
@@ -53,18 +55,18 @@ func (s *server) getProject(w http.ResponseWriter, r *http.Request) {
 }
 
 // PATCH /api/projects/{id}
-func (s *server) updateProject(w http.ResponseWriter, r *http.Request) {
+func (s *Server) updateProject(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(w, r)
 	if !ok {
 		return
 	}
-	var patch projectPatch
+	var patch store.ProjectPatch
 	if err := decodeJSON(w, r, &patch); err != nil {
 		writeError(w, http.StatusBadRequest, "请求体不是合法 JSON")
 		return
 	}
 
-	p, err := s.projects.update(id, patch)
+	p, err := s.projects.Update(id, patch)
 	if err != nil {
 		handleStoreError(w, err)
 		return
@@ -73,17 +75,17 @@ func (s *server) updateProject(w http.ResponseWriter, r *http.Request) {
 }
 
 // DELETE /api/projects/{id}
-func (s *server) deleteProject(w http.ResponseWriter, r *http.Request) {
+func (s *Server) deleteProject(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(w, r)
 	if !ok {
 		return
 	}
-	if err := s.projects.delete(id); err != nil {
+	if err := s.projects.Delete(id); err != nil {
 		handleStoreError(w, err)
 		return
 	}
 	// 项目行删掉后，资源记录由外键级联清掉；磁盘目录得手动清，不然视频会一直躺在硬盘里。
-	s.resources.purge(id)
+	s.resources.Purge(id)
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -98,7 +100,7 @@ func pathID(w http.ResponseWriter, r *http.Request) (int64, bool) {
 }
 
 func handleStoreError(w http.ResponseWriter, err error) {
-	if errors.Is(err, errProjectNotFound) {
+	if errors.Is(err, store.ErrProjectNotFound) {
 		writeError(w, http.StatusNotFound, "项目不存在")
 		return
 	}

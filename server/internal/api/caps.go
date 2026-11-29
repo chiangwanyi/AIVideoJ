@@ -1,6 +1,10 @@
-package main
+package api
 
-import "net/http"
+import (
+	"net/http"
+
+	"aivideoj/server/internal/media"
+)
 
 // 能力探测。
 //
@@ -18,9 +22,9 @@ type capabilities struct {
 }
 
 // GET /api/capabilities
-func (s *server) getCapabilities(w http.ResponseWriter, _ *http.Request) {
+func (s *Server) getCapabilities(w http.ResponseWriter, _ *http.Request) {
 	caps := capabilities{Editing: true}
-	if err := checkFFmpeg(); err != nil {
+	if err := media.CheckFFmpeg(); err != nil {
 		caps.Editing = false
 		caps.EditingReason = err.Error()
 	}

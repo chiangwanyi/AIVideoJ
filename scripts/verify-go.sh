@@ -106,7 +106,7 @@ check_test() {
 
 # 产物丢到 .tmp/verify，不在工作区里留二进制
 check_build() {
-    ( cd "$GO_DIR" && go build -o "$PROJECT_ROOT/.tmp/verify/" ./... )
+    ( cd "$GO_DIR" && go build -o "$PROJECT_ROOT/.tmp/verify/aivideoj" ./cmd/aivideoj )
 }
 
 run_check "1/4 Format check" check_format

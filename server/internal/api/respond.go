@@ -1,4 +1,4 @@
-package main
+package api
 
 import (
 	"encoding/json"
@@ -7,6 +7,12 @@ import (
 	"net/http"
 	"time"
 )
+
+// logServerError 记录服务端内部错误。返回给前端的文案不带上这些细节，
+// 但日志里必须留全，否则线上只有一个 500 没法查。
+func logServerError(what string, err error) {
+	log.Printf("%s: %v", what, err)
+}
 
 func writeJSON(w http.ResponseWriter, code int, v any) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")

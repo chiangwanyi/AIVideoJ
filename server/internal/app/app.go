@@ -1,0 +1,130 @@
+// Package app 负责进程级装配：读配置、开数据库、准备资源目录、起监听、优雅关闭。
+//
+// 这里不含业务，也不写 SQL 和 HTTP handler —— 只是把 store / api 接起来。
+// 两个入口（桌面可执行文件、Android 的 c-shared 库）共用这一层的 Start。
+package app
+
+import (
+	"database/sql"
+	"errors"
+	"fmt"
+	"log"
+	"net"
+	"net/http"
+	"os"
+	"strings"
+	"time"
+
+	"aivideoj/server/internal/api"
+	"aivideoj/server/internal/store"
+)
+
+// Config 是一次运行所需的全部外部输入。
+//
+// 桌面入口从环境变量拼（见 DefaultConfig）；嵌入式入口（Android 上的
+// c-shared 库）由宿主进程显式给出——手机上进程 cwd 不可控，相对路径
+// 写不进去，数据目录必须由宿主传进来。
+type Config struct {
+	// Addr 监听地址，形如 ":8080" 或 "127.0.0.1:18080"。空则 ":0" 随机端口。
+	Addr string
+	// DBPath SQLite 文件路径，目录不存在会自动创建。
+	DBPath string
+	// ResourceDir 资源根目录。空则取 DBPath 同级的 resources/。
+	ResourceDir string
+	// DistDirs 前端构建产物候选目录，按顺序取第一个存在的。空则不托管前端——
+	// 嵌入式场景下前端在 APK 里，由 WebView 自己加载，Go 只管 /api。
+	DistDirs []string
+}
+
+// App 是一个已经跑起来的后端实例。嵌入式场景只关心 Addr 和 Close。
+type App struct {
+	httpSrv *http.Server
+	addr    string
+	db      *sql.DB
+}
+
+// Addr 返回可连的 host:port。监听 ":8080" 时 loopback 会解析成 [::]:8080，
+// 这里统一换成 127.0.0.1，宿主直接拼 URL 就行。
+func (a *App) Addr() string {
+	host, port, err := net.SplitHostPort(a.addr)
+	if err != nil {
+		return a.addr
+	}
+	if host == "" || host == "::" || host == "0.0.0.0" {
+		host = "127.0.0.1"
+	}
+	return net.JoinHostPort(host, port)
+}
+
+func (a *App) Close() error {
+	var first error
+	if a.httpSrv != nil {
+		if err := a.httpSrv.Close(); err != nil {
+			first = err
+		}
+	}
+	if a.db != nil {
+		if err := a.db.Close(); err != nil && first == nil {
+			first = err
+		}
+	}
+	return first
+}
+
+// Start 打开数据库、装配路由、开始监听。返回时服务已经在跑（监听成功才返回），
+// 调用方不用自己轮询健康检查。
+func Start(cfg Config) (*App, error) {
+	if strings.TrimSpace(cfg.DBPath) == "" {
+		return nil, errors.New("配置缺少 DBPath")
+	}
+	addr := strings.TrimSpace(cfg.Addr)
+	if addr == "" {
+		addr = ":0"
+	}
+
+	db, err := store.OpenDB(cfg.DBPath)
+	if err != nil {
+		return nil, fmt.Errorf("初始化数据库失败: %w", err)
+	}
+	log.Printf("SQLite 已就绪: %s", cfg.DBPath)
+
+	resDir := strings.TrimSpace(cfg.ResourceDir)
+	if resDir == "" {
+		resDir = store.ResourceRoot(cfg.DBPath)
+	}
+	if err := os.MkdirAll(resDir, 0o755); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("创建资源目录 %s: %w", resDir, err)
+	}
+	log.Printf("资源目录: %s", resDir)
+
+	handler := api.New(api.Options{
+		Projects:  store.NewProjectStore(db),
+		Resources: store.NewResourceStore(db, resDir),
+		Shots:     store.NewShotStore(db),
+		LLM:       store.NewLlmStore(db),
+	}).Handler(cfg.DistDirs)
+
+	ln, err := net.Listen("tcp", addr)
+	if err != nil {
+		db.Close()
+		return nil, fmt.Errorf("监听 %s 失败: %w", addr, err)
+	}
+
+	out := &App{addr: ln.Addr().String(), db: db}
+	out.httpSrv = &http.Server{
+		Handler:           handler,
+		ReadHeaderTimeout: 10 * time.Second,
+	}
+
+	// 监听已经成功，Serve 在独立 goroutine 里跑；出错只记日志，不 panic，
+	// 嵌入式场景下把进程带崩没有任何好处。
+	go func() {
+		if err := out.httpSrv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			log.Printf("HTTP 服务退出: %v", err)
+		}
+	}()
+
+	log.Printf("AIVideoJ server listening on http://%s", out.Addr())
+	return out, nil
+}

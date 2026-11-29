@@ -21,11 +21,13 @@ import (
 	"path/filepath"
 	"sync"
 	"unsafe"
+
+	"aivideoj/server/internal/app"
 )
 
 var (
 	embedMu   sync.Mutex
-	embedApp  *App
+	embedApp  *app.App
 	embedAddr string
 )
 
@@ -77,7 +79,7 @@ func AIVideojStart(dataDir *C.char, addr *C.char) (code C.int) {
 		return -2
 	}
 
-	app, err := Start(Config{
+	backend, err := app.Start(app.Config{
 		Addr:        listen,
 		DBPath:      filepath.Join(dir, "aivideoj.db"),
 		ResourceDir: filepath.Join(dir, "resources"),
@@ -89,8 +91,8 @@ func AIVideojStart(dataDir *C.char, addr *C.char) (code C.int) {
 		return -3
 	}
 
-	embedApp = app
-	embedAddr = app.Addr()
+	embedApp = backend
+	embedAddr = backend.Addr()
 	return 0
 }
 
@@ -113,7 +115,7 @@ func AIVideojFree(p *C.char) {
 
 // AIVideojSetToolDir 指定外部工具（ffmpeg / ffprobe）所在目录。
 // Android 上这两个是塞进 jniLibs 的静态二进制，名字必须是 lib*.so 才能被
-// 解压到可执行的原生库目录；media.go 读的是环境变量，这里直接写进去。
+// 解压到可执行的原生库目录；media 包读的是环境变量，这里直接写进去。
 //
 //	dir/libffmpeg.so   → AIVIDEOJ_FFMPEG
 //	dir/libffprobe.so  → AIVIDEOJ_FFPROBE
@@ -136,12 +138,12 @@ func AIVideojSetToolDir(dir *C.char) {
 //export AIVideojStop
 func AIVideojStop() {
 	embedMu.Lock()
-	app := embedApp
+	backend := embedApp
 	embedApp = nil
 	embedAddr = ""
 	embedMu.Unlock()
-	if app != nil {
-		if err := app.Close(); err != nil {
+	if backend != nil {
+		if err := backend.Close(); err != nil {
 			log.Printf("关闭时出错: %v", err)
 		}
 	}

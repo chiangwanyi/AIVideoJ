@@ -1,0 +1,39 @@
+// Package api 是 HTTP 层：路由装配、请求解析、响应编码、错误到状态码的映射。
+//
+// 这一层不做 SQL，也不直接调 ffmpeg —— 持久化交给 store，媒体处理交给 media。
+// Handler 只负责「校验输入 → 调下层 → 写响应」，这样换传输方式或换存储都不牵一发动全身。
+package api
+
+import "aivideoj/server/internal/store"
+
+// Server 是一组 handler 的依赖集合。字段全部私有，外部只能通过 New 构造，
+// 免得有人半路塞一个零值 store 进来。
+type Server struct {
+	projects  *store.ProjectStore
+	resources *store.ResourceStore
+	shots     *store.ShotStore
+	llm       *store.LlmStore
+
+	jobs  *jobStore  // ffmpeg 编辑任务（内存态，过期即清）
+	tasks *taskStore // 早期演示用的内存任务，等 ComfyUI 接入后删除
+}
+
+// Options 是组装 Server 所需的依赖。所有 store 必须由调用方用同一个 *sql.DB 构造，
+// 保证一个进程只有一套连接池。
+type Options struct {
+	Projects  *store.ProjectStore
+	Resources *store.ResourceStore
+	Shots     *store.ShotStore
+	LLM       *store.LlmStore
+}
+
+func New(o Options) *Server {
+	return &Server{
+		projects:  o.Projects,
+		resources: o.Resources,
+		shots:     o.Shots,
+		llm:       o.LLM,
+		jobs:      newJobStore(),
+		tasks:     newTaskStore(),
+	}
+}

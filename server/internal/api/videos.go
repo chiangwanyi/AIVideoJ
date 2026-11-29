@@ -1,4 +1,4 @@
-package main
+package api
 
 import (
 	"net/http"
@@ -47,7 +47,7 @@ func newTaskStore() *taskStore {
 }
 
 // listTasks GET /api/videos
-func (s *server) listTasks(w http.ResponseWriter, _ *http.Request) {
+func (s *Server) listTasks(w http.ResponseWriter, _ *http.Request) {
 	s.tasks.mu.RLock()
 	out := make([]Task, len(s.tasks.tasks))
 	copy(out, s.tasks.tasks)
@@ -61,7 +61,7 @@ func (s *server) listTasks(w http.ResponseWriter, _ *http.Request) {
 }
 
 // createTask POST /api/videos
-func (s *server) createTask(w http.ResponseWriter, r *http.Request) {
+func (s *Server) createTask(w http.ResponseWriter, r *http.Request) {
 	var req createTaskRequest
 	if err := decodeJSON(w, r, &req); err != nil {
 		writeError(w, http.StatusBadRequest, "请求体不是合法 JSON")
@@ -103,7 +103,7 @@ func (s *server) createTask(w http.ResponseWriter, r *http.Request) {
 }
 
 // fakeProgress 仅用于本地演示：让任务状态自行流转，方便前端联调。
-func (s *server) fakeProgress(id string) {
+func (s *Server) fakeProgress(id string) {
 	steps := []struct {
 		status TaskStatus
 		after  time.Duration

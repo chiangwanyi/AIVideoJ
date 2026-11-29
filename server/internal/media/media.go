@@ -1,4 +1,4 @@
-package main
+package media
 
 import (
 	"bufio"
@@ -71,12 +71,12 @@ func toolBin(env, name string) string {
 func ffmpegBin() string  { return toolBin("AIVIDEOJ_FFMPEG", "ffmpeg") }
 func ffprobeBin() string { return toolBin("AIVIDEOJ_FFPROBE", "ffprobe") }
 
-var errNoFFmpeg = errors.New("服务端没有找到 ffmpeg，无法处理视频")
+var ErrNoFFmpeg = errors.New("服务端没有找到 ffmpeg，无法处理视频")
 
-func checkFFmpeg() error {
+func CheckFFmpeg() error {
 	for _, bin := range []string{ffmpegBin(), ffprobeBin()} {
 		if _, err := exec.LookPath(bin); err != nil {
-			return fmt.Errorf("%w（缺少 %s）", errNoFFmpeg, bin)
+			return fmt.Errorf("%w（缺少 %s）", ErrNoFFmpeg, bin)
 		}
 	}
 	return nil
@@ -95,8 +95,8 @@ type MediaInfo struct {
 	Rotation   int     `json:"rotation"`
 }
 
-func probeMedia(file string) (MediaInfo, error) {
-	if err := checkFFmpeg(); err != nil {
+func ProbeMedia(file string) (MediaInfo, error) {
+	if err := CheckFFmpeg(); err != nil {
 		return MediaInfo{}, err
 	}
 
@@ -200,8 +200,8 @@ func parseRate(s string) float64 {
 	return n / d
 }
 
-// fmtSec 统一的秒数格式：三位小数，ffmpeg 认，也不会出现科学计数法。
-func fmtSec(sec float64) string {
+// FmtSec 统一的秒数格式：三位小数，ffmpeg 认，也不会出现科学计数法。
+func FmtSec(sec float64) string {
 	return strconv.FormatFloat(sec, 'f', 3, 64)
 }
 
@@ -222,9 +222,9 @@ func (t *tailWriter) Write(p []byte) (int, error) {
 
 func (t *tailWriter) String() string { return string(t.buf) }
 
-// runFFmpeg 跑一次转码，用 -progress pipe:1 的输出算进度。
+// RunFFmpeg 跑一次转码，用 -progress pipe:1 的输出算进度。
 // 返回值是 stderr 的尾巴，出错时拿来找原因。
-func runFFmpeg(ctx context.Context, args []string, totalSec float64, onProgress func(float64)) (string, error) {
+func RunFFmpeg(ctx context.Context, args []string, totalSec float64, onProgress func(float64)) (string, error) {
 	tail := &tailWriter{limit: 4096}
 
 	cmd := exec.CommandContext(ctx, ffmpegBin(), args...)
@@ -272,8 +272,8 @@ func runFFmpeg(ctx context.Context, args []string, totalSec float64, onProgress 
 	return tail.String(), nil
 }
 
-// ffmpegError 从 stderr 尾巴里挑一条人能看懂的话，挑不出来就退回进程错误。
-func ffmpegError(tail string, err error) string {
+// FFmpegError 从 stderr 尾巴里挑一条人能看懂的话，挑不出来就退回进程错误。
+func FFmpegError(tail string, err error) string {
 	lines := strings.Split(tail, "\n")
 	for i := len(lines) - 1; i >= 0; i-- {
 		line := strings.TrimSpace(lines[i])

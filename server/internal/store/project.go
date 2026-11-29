@@ -1,4 +1,4 @@
-package main
+package store
 
 import (
 	"database/sql"
@@ -24,7 +24,7 @@ type Project struct {
 	UpdatedAt    time.Time `json:"updatedAt"`
 }
 
-var errProjectNotFound = errors.New("项目不存在")
+var ErrProjectNotFound = errors.New("项目不存在")
 
 // 封面不是图片而是色板 key。真封面上线前，项目至少得有张能认的脸。
 var coverPalette = []string{"aurora", "jade", "ember", "violet", "steel", "dusk", "amber", "ice"}
@@ -42,16 +42,16 @@ const projectColumns = `p.id, p.name, p.description, p.cover, p.default_ratio, p
 		sh.duration_sec)), 0)) AS INTEGER) AS duration_sec
 	FROM shots sh WHERE sh.project_id = p.id)`
 
-type projectStore struct {
+type ProjectStore struct {
 	db *sql.DB
 }
 
-func newProjectStore(db *sql.DB) *projectStore {
-	return &projectStore{db: db}
+func NewProjectStore(db *sql.DB) *ProjectStore {
+	return &ProjectStore{db: db}
 }
 
 // list 返回项目列表。sort: updated(默认) | created | name
-func (s *projectStore) list(sort string) ([]Project, error) {
+func (s *ProjectStore) List(sort string) ([]Project, error) {
 	order := "updated_at DESC, id DESC"
 	switch sort {
 	case "name":
@@ -79,19 +79,19 @@ func (s *projectStore) list(sort string) ([]Project, error) {
 	return out, rows.Err()
 }
 
-func (s *projectStore) get(id int64) (Project, error) {
+func (s *ProjectStore) Get(id int64) (Project, error) {
 	row := s.db.QueryRow(`
 		SELECT `+projectColumns+`
 		FROM projects p WHERE p.id = ?`, id)
 
 	p, err := scanProject(row)
 	if errors.Is(err, sql.ErrNoRows) {
-		return Project{}, errProjectNotFound
+		return Project{}, ErrProjectNotFound
 	}
 	return p, err
 }
 
-func (s *projectStore) create(name, description, ratio string) (Project, error) {
+func (s *ProjectStore) Create(name, description, ratio string) (Project, error) {
 	name, err := normalizeName(name)
 	if err != nil {
 		return Project{}, err
@@ -123,19 +123,19 @@ func (s *projectStore) create(name, description, ratio string) (Project, error) 
 	if err != nil {
 		return Project{}, fmt.Errorf("读取新项目 ID: %w", err)
 	}
-	return s.get(id)
+	return s.Get(id)
 }
 
 // patch 是「未提供 = 不改」的语义，用指针区分空字符串和没传。
-type projectPatch struct {
+type ProjectPatch struct {
 	Name         *string `json:"name"`
 	Description  *string `json:"description"`
 	DefaultRatio *string `json:"defaultRatio"`
 	Cover        *string `json:"cover"`
 }
 
-func (s *projectStore) update(id int64, p projectPatch) (Project, error) {
-	cur, err := s.get(id)
+func (s *ProjectStore) Update(id int64, p ProjectPatch) (Project, error) {
+	cur, err := s.Get(id)
 	if err != nil {
 		return Project{}, err
 	}
@@ -171,10 +171,10 @@ func (s *projectStore) update(id int64, p projectPatch) (Project, error) {
 		cur.Name, cur.Description, cur.Cover, cur.DefaultRatio, now.Format(timeLayout), id); err != nil {
 		return Project{}, fmt.Errorf("更新项目: %w", err)
 	}
-	return s.get(id)
+	return s.Get(id)
 }
 
-func (s *projectStore) delete(id int64) error {
+func (s *ProjectStore) Delete(id int64) error {
 	res, err := s.db.Exec(`DELETE FROM projects WHERE id = ?`, id)
 	if err != nil {
 		return fmt.Errorf("删除项目: %w", err)
@@ -184,7 +184,7 @@ func (s *projectStore) delete(id int64) error {
 		return fmt.Errorf("删除项目: %w", err)
 	}
 	if n == 0 {
-		return errProjectNotFound
+		return ErrProjectNotFound
 	}
 	return nil
 }

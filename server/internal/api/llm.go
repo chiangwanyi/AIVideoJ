@@ -1,4 +1,4 @@
-package main
+package api
 
 import (
 	"bytes"
@@ -9,11 +9,13 @@ import (
 	"net/http"
 	"strings"
 	"time"
+
+	"aivideoj/server/internal/store"
 )
 
 // GET /api/llm/configs
-func (s *server) listLlmConfigs(w http.ResponseWriter, _ *http.Request) {
-	items, err := s.llm.list()
+func (s *Server) listLlmConfigs(w http.ResponseWriter, _ *http.Request) {
+	items, err := s.llm.List()
 	if err != nil {
 		logServerError("查询模型配置", err)
 		writeError(w, http.StatusInternalServerError, "读取模型配置失败")
@@ -23,13 +25,13 @@ func (s *server) listLlmConfigs(w http.ResponseWriter, _ *http.Request) {
 }
 
 // POST /api/llm/configs
-func (s *server) createLlmConfig(w http.ResponseWriter, r *http.Request) {
-	var in llmInput
+func (s *Server) createLlmConfig(w http.ResponseWriter, r *http.Request) {
+	var in store.LlmInput
 	if err := decodeJSON(w, r, &in); err != nil {
 		writeError(w, http.StatusBadRequest, "请求体不是合法 JSON")
 		return
 	}
-	c, err := s.llm.create(in)
+	c, err := s.llm.Create(in)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
@@ -38,17 +40,17 @@ func (s *server) createLlmConfig(w http.ResponseWriter, r *http.Request) {
 }
 
 // PATCH /api/llm/configs/{lid}
-func (s *server) updateLlmConfig(w http.ResponseWriter, r *http.Request) {
+func (s *Server) updateLlmConfig(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathInt(w, r, "lid", "配置 ID 不合法")
 	if !ok {
 		return
 	}
-	var in llmInput
+	var in store.LlmInput
 	if err := decodeJSON(w, r, &in); err != nil {
 		writeError(w, http.StatusBadRequest, "请求体不是合法 JSON")
 		return
 	}
-	c, err := s.llm.update(id, in)
+	c, err := s.llm.Update(id, in)
 	if err != nil {
 		handleLlmError(w, err)
 		return
@@ -57,12 +59,12 @@ func (s *server) updateLlmConfig(w http.ResponseWriter, r *http.Request) {
 }
 
 // DELETE /api/llm/configs/{lid}
-func (s *server) deleteLlmConfig(w http.ResponseWriter, r *http.Request) {
+func (s *Server) deleteLlmConfig(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathInt(w, r, "lid", "配置 ID 不合法")
 	if !ok {
 		return
 	}
-	if err := s.llm.delete(id); err != nil {
+	if err := s.llm.Delete(id); err != nil {
 		handleLlmError(w, err)
 		return
 	}
@@ -70,12 +72,12 @@ func (s *server) deleteLlmConfig(w http.ResponseWriter, r *http.Request) {
 }
 
 // POST /api/llm/configs/{lid}/activate
-func (s *server) activateLlmConfig(w http.ResponseWriter, r *http.Request) {
+func (s *Server) activateLlmConfig(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathInt(w, r, "lid", "配置 ID 不合法")
 	if !ok {
 		return
 	}
-	c, err := s.llm.setActive(id)
+	c, err := s.llm.SetActive(id)
 	if err != nil {
 		handleLlmError(w, err)
 		return
@@ -97,18 +99,18 @@ type llmTestResult struct {
 // POST /api/llm/configs/{lid}/test
 // 可选 body 覆盖 { baseUrl, model, apiKey }，方便编辑弹窗里用未保存的值先试一次。
 // apiKey 传空则用库里存的 —— 编辑弹窗本来就不回填明文。
-func (s *server) testLlmConfig(w http.ResponseWriter, r *http.Request) {
+func (s *Server) testLlmConfig(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathInt(w, r, "lid", "配置 ID 不合法")
 	if !ok {
 		return
 	}
-	cfg, err := s.llm.get(id)
+	cfg, err := s.llm.Get(id)
 	if err != nil {
 		handleLlmError(w, err)
 		return
 	}
 
-	var over llmInput
+	var over store.LlmInput
 	if r.ContentLength != 0 {
 		if err := decodeJSON(w, r, &over); err != nil {
 			writeError(w, http.StatusBadRequest, "请求体不是合法 JSON")
@@ -144,7 +146,7 @@ func (s *server) testLlmConfig(w http.ResponseWriter, r *http.Request) {
 }
 
 func handleLlmError(w http.ResponseWriter, err error) {
-	if errors.Is(err, errLlmNotFound) {
+	if errors.Is(err, store.ErrLlmNotFound) {
 		writeError(w, http.StatusNotFound, "模型配置不存在")
 		return
 	}

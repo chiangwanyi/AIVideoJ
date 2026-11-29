@@ -1,4 +1,4 @@
-package main
+package store
 
 import (
 	"database/sql"
@@ -51,18 +51,18 @@ type Take struct {
 }
 
 var (
-	errShotNotFound = errors.New("分镜不存在")
-	errTakeNotFound = errors.New("候选不存在")
+	ErrShotNotFound = errors.New("分镜不存在")
+	ErrTakeNotFound = errors.New("候选不存在")
 )
 
-// shotInputError 只表示「用户输入不合法」，和数据库/系统错误区分开，
+// ShotInputError 只表示「用户输入不合法」，和数据库/系统错误区分开，
 // 前者回 400 并原样告诉用户，后者回 500 不泄漏内部信息。
-type shotInputError struct{ msg string }
+type ShotInputError struct{ msg string }
 
-func (e shotInputError) Error() string { return e.msg }
+func (e ShotInputError) Error() string { return e.msg }
 
 func badShotInput(format string, args ...any) error {
-	return shotInputError{msg: fmt.Sprintf(format, args...)}
+	return ShotInputError{msg: fmt.Sprintf(format, args...)}
 }
 
 const (
@@ -88,12 +88,12 @@ var shotTypes = map[string]string{
 	"REF2VA": "Ref2VA",
 }
 
-type shotStore struct {
+type ShotStore struct {
 	db *sql.DB
 }
 
-func newShotStore(db *sql.DB) *shotStore {
-	return &shotStore{db: db}
+func NewShotStore(db *sql.DB) *ShotStore {
+	return &ShotStore{db: db}
 }
 
 const takeColumns = `
@@ -102,7 +102,7 @@ const takeColumns = `
 
 // list 返回项目下的分镜（按 position 升序），候选一起带上。
 // 分镜数量在本地单机工具里不会大到需要分页，一次取全比让前端多次请求简单。
-func (s *shotStore) list(projectID int64) ([]Shot, error) {
+func (s *ShotStore) List(projectID int64) ([]Shot, error) {
 	rows, err := s.db.Query(`
 		SELECT id, project_id, position, name, shot_type, ratio, duration_sec, note,
 		       prompt_en, prompt_zh, created_at, updated_at
@@ -143,7 +143,7 @@ func (s *shotStore) list(projectID int64) ([]Shot, error) {
 	return shots, nil
 }
 
-func (s *shotStore) takesForProject(projectID int64) ([]Take, error) {
+func (s *ShotStore) takesForProject(projectID int64) ([]Take, error) {
 	rows, err := s.db.Query(`
 		SELECT `+takeColumns+`
 		FROM takes t
@@ -167,14 +167,14 @@ func (s *shotStore) takesForProject(projectID int64) ([]Take, error) {
 	return out, rows.Err()
 }
 
-func (s *shotStore) get(projectID, shotID int64) (Shot, error) {
+func (s *ShotStore) Get(projectID, shotID int64) (Shot, error) {
 	row := s.db.QueryRow(`
 		SELECT id, project_id, position, name, shot_type, ratio, duration_sec, note,
 		       prompt_en, prompt_zh, created_at, updated_at
 		FROM shots WHERE project_id = ? AND id = ?`, projectID, shotID)
 	sh, err := scanShot(row)
 	if errors.Is(err, sql.ErrNoRows) {
-		return Shot{}, errShotNotFound
+		return Shot{}, ErrShotNotFound
 	}
 	if err != nil {
 		return Shot{}, err
@@ -205,7 +205,7 @@ func (s *shotStore) get(projectID, shotID int64) (Shot, error) {
 	return sh, rows.Err()
 }
 
-type shotInput struct {
+type ShotInput struct {
 	Name        string  `json:"name"`
 	ShotType    string  `json:"shotType"`
 	Ratio       string  `json:"ratio"`
@@ -215,7 +215,7 @@ type shotInput struct {
 	PromptZH    string  `json:"promptZh"`
 }
 
-func (s *shotStore) create(projectID int64, in shotInput, defaultRatio string) (Shot, error) {
+func (s *ShotStore) Create(projectID int64, in ShotInput, defaultRatio string) (Shot, error) {
 	in, err := normalizeShotInput(in, defaultRatio)
 	if err != nil {
 		return Shot{}, err
@@ -243,11 +243,11 @@ func (s *shotStore) create(projectID int64, in shotInput, defaultRatio string) (
 		return Shot{}, fmt.Errorf("读取分镜 ID: %w", err)
 	}
 	s.touchProject(projectID)
-	return s.get(projectID, id)
+	return s.Get(projectID, id)
 }
 
-// shotPatch 是「未提供 = 不改」的语义，用指针区分空字符串和没传。
-type shotPatch struct {
+// ShotPatch 是「未提供 = 不改」的语义，用指针区分空字符串和没传。
+type ShotPatch struct {
 	Name        *string  `json:"name"`
 	ShotType    *string  `json:"shotType"`
 	Ratio       *string  `json:"ratio"`
@@ -257,13 +257,13 @@ type shotPatch struct {
 	PromptZH    *string  `json:"promptZh"`
 }
 
-func (s *shotStore) update(projectID, shotID int64, p shotPatch) (Shot, error) {
-	cur, err := s.get(projectID, shotID)
+func (s *ShotStore) Update(projectID, shotID int64, p ShotPatch) (Shot, error) {
+	cur, err := s.Get(projectID, shotID)
 	if err != nil {
 		return Shot{}, err
 	}
 
-	in := shotInput{
+	in := ShotInput{
 		Name:        cur.Name,
 		ShotType:    cur.ShotType,
 		Ratio:       cur.Ratio,
@@ -307,10 +307,10 @@ func (s *shotStore) update(projectID, shotID int64, p shotPatch) (Shot, error) {
 		return Shot{}, fmt.Errorf("更新分镜: %w", err)
 	}
 	s.touchProject(projectID)
-	return s.get(projectID, shotID)
+	return s.Get(projectID, shotID)
 }
 
-func (s *shotStore) delete(projectID, shotID int64) error {
+func (s *ShotStore) Delete(projectID, shotID int64) error {
 	res, err := s.db.Exec(`DELETE FROM shots WHERE project_id = ? AND id = ?`, projectID, shotID)
 	if err != nil {
 		return fmt.Errorf("删除分镜: %w", err)
@@ -320,7 +320,7 @@ func (s *shotStore) delete(projectID, shotID int64) error {
 		return fmt.Errorf("删除分镜: %w", err)
 	}
 	if n == 0 {
-		return errShotNotFound
+		return ErrShotNotFound
 	}
 	if err := s.compact(projectID); err != nil {
 		return err
@@ -331,8 +331,8 @@ func (s *shotStore) delete(projectID, shotID int64) error {
 
 // reorder 接受完整的分镜 ID 顺序。要求集合完全一致，
 // 免得前端拿着过期列表把别的分镜挤掉。
-func (s *shotStore) reorder(projectID int64, ids []int64) error {
-	cur, err := s.list(projectID)
+func (s *ShotStore) Reorder(projectID int64, ids []int64) error {
+	cur, err := s.List(projectID)
 	if err != nil {
 		return err
 	}
@@ -373,7 +373,7 @@ func (s *shotStore) reorder(projectID int64, ids []int64) error {
 }
 
 // compact 把 position 重排成 1..n。删分镜后不重排的话，界面会出现 SH03 后面直接 SH07。
-func (s *shotStore) compact(projectID int64) error {
+func (s *ShotStore) compact(projectID int64) error {
 	rows, err := s.db.Query(
 		`SELECT id FROM shots WHERE project_id = ? ORDER BY position ASC, id ASC`, projectID)
 	if err != nil {
@@ -402,8 +402,8 @@ func (s *shotStore) compact(projectID int64) error {
 }
 
 // addTake 把一条视频资源挂成分镜的候选。第一条自动成为主版本。
-func (s *shotStore) addTake(projectID, shotID, resourceID int64, seed *int64, note string, durationSec float64) (Shot, error) {
-	if _, err := s.get(projectID, shotID); err != nil {
+func (s *ShotStore) AddTake(projectID, shotID, resourceID int64, seed *int64, note string, durationSec float64) (Shot, error) {
+	if _, err := s.Get(projectID, shotID); err != nil {
 		return Shot{}, err
 	}
 
@@ -411,11 +411,11 @@ func (s *shotStore) addTake(projectID, shotID, resourceID int64, seed *int64, no
 	if err := s.db.QueryRow(
 		`SELECT kind FROM resources WHERE project_id = ? AND id = ?`, projectID, resourceID,
 	).Scan(&kind); errors.Is(err, sql.ErrNoRows) {
-		return Shot{}, errResourceNotFound
+		return Shot{}, ErrResourceNotFound
 	} else if err != nil {
 		return Shot{}, fmt.Errorf("查询资源: %w", err)
 	}
-	if kind != kindVideo {
+	if kind != KindVideo {
 		return Shot{}, badShotInput("只有视频资源能作为分镜候选")
 	}
 
@@ -457,16 +457,16 @@ func (s *shotStore) addTake(projectID, shotID, resourceID int64, seed *int64, no
 	}
 	s.touchShot(projectID, shotID)
 	s.touchProject(projectID)
-	return s.get(projectID, shotID)
+	return s.Get(projectID, shotID)
 }
 
-func (s *shotStore) deleteTake(projectID, shotID, takeID int64) (Shot, error) {
+func (s *ShotStore) DeleteTake(projectID, shotID, takeID int64) (Shot, error) {
 	var isPrimary int
 	if err := s.db.QueryRow(`
 		SELECT t.is_primary FROM takes t JOIN shots s ON s.id = t.shot_id
 		WHERE s.project_id = ? AND s.id = ? AND t.id = ?`,
 		projectID, shotID, takeID).Scan(&isPrimary); errors.Is(err, sql.ErrNoRows) {
-		return Shot{}, errTakeNotFound
+		return Shot{}, ErrTakeNotFound
 	} else if err != nil {
 		return Shot{}, fmt.Errorf("查询候选: %w", err)
 	}
@@ -486,10 +486,10 @@ func (s *shotStore) deleteTake(projectID, shotID, takeID int64) (Shot, error) {
 	}
 	s.touchShot(projectID, shotID)
 	s.touchProject(projectID)
-	return s.get(projectID, shotID)
+	return s.Get(projectID, shotID)
 }
 
-func (s *shotStore) setPrimary(projectID, shotID, takeID int64) (Shot, error) {
+func (s *ShotStore) SetPrimary(projectID, shotID, takeID int64) (Shot, error) {
 	var exists int
 	if err := s.db.QueryRow(`
 		SELECT COUNT(*) FROM takes t JOIN shots s ON s.id = t.shot_id
@@ -498,7 +498,7 @@ func (s *shotStore) setPrimary(projectID, shotID, takeID int64) (Shot, error) {
 		return Shot{}, fmt.Errorf("查询候选: %w", err)
 	}
 	if exists == 0 {
-		return Shot{}, errTakeNotFound
+		return Shot{}, ErrTakeNotFound
 	}
 
 	tx, err := s.db.Begin()
@@ -519,12 +519,12 @@ func (s *shotStore) setPrimary(projectID, shotID, takeID int64) (Shot, error) {
 	}
 	s.touchShot(projectID, shotID)
 	s.touchProject(projectID)
-	return s.get(projectID, shotID)
+	return s.Get(projectID, shotID)
 }
 
 // reconcile 在资源被删除后调用：引用它的候选已被级联清掉，
 // 这里给失去主版本的分镜补一个新的，避免界面出现「有候选但没主版本」。
-func (s *shotStore) reconcile(projectID int64) {
+func (s *ShotStore) Reconcile(projectID int64) {
 	if _, err := s.db.Exec(`
 		UPDATE takes SET is_primary = 1 WHERE id IN (
 			SELECT latest.id FROM shots s
@@ -539,7 +539,7 @@ func (s *shotStore) reconcile(projectID int64) {
 	}
 }
 
-func (s *shotStore) touchShot(projectID, shotID int64) {
+func (s *ShotStore) touchShot(projectID, shotID int64) {
 	if _, err := s.db.Exec(
 		`UPDATE shots SET updated_at = ? WHERE project_id = ? AND id = ?`,
 		time.Now().UTC().Format(timeLayout), projectID, shotID); err != nil {
@@ -548,7 +548,7 @@ func (s *shotStore) touchShot(projectID, shotID int64) {
 }
 
 // touchProject 让项目列表的「最近更新」跟着分镜变化走，否则改完分镜首页还是旧时间。
-func (s *shotStore) touchProject(projectID int64) {
+func (s *ShotStore) touchProject(projectID int64) {
 	if _, err := s.db.Exec(
 		`UPDATE projects SET updated_at = ? WHERE id = ?`,
 		time.Now().UTC().Format(timeLayout), projectID); err != nil {
@@ -556,7 +556,7 @@ func (s *shotStore) touchProject(projectID int64) {
 	}
 }
 
-func normalizeShotInput(in shotInput, defaultRatio string) (shotInput, error) {
+func normalizeShotInput(in ShotInput, defaultRatio string) (ShotInput, error) {
 	in.Name = strings.TrimSpace(in.Name)
 	if in.Name == "" {
 		return in, badShotInput("分镜名称不能为空")
