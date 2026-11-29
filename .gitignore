@@ -20,6 +20,14 @@ server/aivideoj
 server/aivideoj.exe
 server/server
 
+# Tauri / Android 产物（gen/android 本身要入库，jniLibs 是编译产物）
+src-tauri/target/
+src-tauri/gen/android/app/src/main/jniLibs/
+src-tauri/gen/android/.gradle/
+src-tauri/gen/android/build/
+src-tauri/gen/android/app/build/
+build/apk/
+
 # 环境变量
 .env
 .env.*

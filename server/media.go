@@ -9,18 +9,61 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
+	"sync"
 )
 
 // 媒体探测与 ffmpeg 调用。
 //
 // 不内嵌编码器：剪辑 / 抽帧 / 拆音频都交给外部 ffmpeg，自己写解码器是自找麻烦。
-// 二进制路径解析顺序：环境变量 → PATH。找不到就明确报错，别让前端对着 500 猜。
+// 二进制路径解析顺序：环境变量 → Android 原生库目录 → PATH。
+// 找不到就明确报错，别让前端对着 500 猜。
+
+var (
+	androidToolDirOnce sync.Once
+	androidToolDirPath string
+)
+
+// androidToolDir 猜出 APK 的原生库目录（ffmpeg / ffprobe 以 lib*.so 的名字
+// 塞在 jniLibs 里，和本库同级）。
+//
+// 为什么不用 JNI 去问 ApplicationInfo.nativeLibraryDir：那需要 Kotlin 或 Rust
+// 侧多写一层胶水。本库自己被加载的路径就写在 /proc/self/maps 里，取它的目录
+// 就是原生库目录，零接线。
+func androidToolDir() string {
+	if runtime.GOOS != "android" {
+		return ""
+	}
+	androidToolDirOnce.Do(func() {
+		data, err := os.ReadFile("/proc/self/maps")
+		if err != nil {
+			return
+		}
+		for _, line := range strings.Split(string(data), "\n") {
+			i := strings.IndexByte(line, '/')
+			if i < 0 {
+				continue
+			}
+			p := strings.TrimSpace(line[i:])
+			if strings.HasSuffix(p, "/libaivideoj.so") {
+				androidToolDirPath = filepath.Dir(p)
+				return
+			}
+		}
+	})
+	return androidToolDirPath
+}
 
 func toolBin(env, name string) string {
 	if p := strings.TrimSpace(os.Getenv(env)); p != "" {
 		return p
+	}
+	// Android 上没有 PATH 可用，二进制必须以 lib<name>.so 的名字放在原生库目录。
+	if dir := androidToolDir(); dir != "" {
+		return filepath.Join(dir, "lib"+name+".so")
 	}
 	return name
 }

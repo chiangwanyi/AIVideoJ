@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { PROJECT_TABS, type ProjectTab } from '../lib/types'
+import MEditingClosed from './views/MEditingClosed.vue'
 import MEditor from './views/MEditor.vue'
 import MProjectHome from './views/MProjectHome.vue'
 import MProjectList from './views/MProjectList.vue'
+import { MOBILE_EDITING_ENABLED } from './editing'
 
 /**
  * 移动端路由。和桌面共用一套 hash 规则，只是多一层 /m 前缀：
@@ -12,6 +14,9 @@ import MProjectList from './views/MProjectList.vue'
  * #/m/p/:id/:tab         资源 / 分镜 / 工作流 / 导出
  * #/m/p/:id/shots/:sid   分镜详情
  * #/m/p/:id/resources/:rid/edit  视频编辑器（全屏，不带底部导航）
+ *
+ * 移动端暂不开放剪辑（见 editing.ts），这个深链会落到「暂不开放」说明页，
+ * 而不是挂 MEditor —— 后端那句「找不到 ffmpeg」是桌面端措辞，在手机上会误导。
  */
 const hash = ref(location.hash)
 
@@ -60,11 +65,12 @@ onUnmounted(() => window.removeEventListener('hashchange', sync))
 <template>
   <div class="m-app min-h-full">
     <MEditor
-      v-if="isEditor"
+      v-if="isEditor && MOBILE_EDITING_ENABLED"
       :key="`edit-${projectId}-${editorResourceId}`"
       :project-id="projectId"
       :resource-id="editorResourceId"
     />
+    <MEditingClosed v-else-if="isEditor" :key="`edit-closed-${projectId}`" :project-id="projectId" />
     <MProjectHome
       v-else-if="isProject"
       :key="`p-${projectId}`"

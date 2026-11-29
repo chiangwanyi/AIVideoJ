@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
 import { api, resourceFileURL, uploadResources } from '../../lib/api'
+import { loadCapabilities } from '../../lib/caps'
 import { formatBytes, formatRelative } from '../../lib/format'
 import { ACCEPT_ATTR, RESOURCE_EXT, RESOURCE_KINDS, kindLabel } from '../../lib/resource'
 import type { Resource, ResourceKind } from '../../lib/types'
@@ -8,6 +9,12 @@ import type { MAction } from '../components/actions'
 import MActionSheet from '../components/MActionSheet.vue'
 import MConfirm from '../components/MConfirm.vue'
 import MSheet from '../components/MSheet.vue'
+import {
+  MOBILE_EDITING_DESC,
+  MOBILE_EDITING_ENABLED,
+  MOBILE_EDITING_HINT,
+  MOBILE_EDITING_TITLE,
+} from '../editing'
 
 const props = defineProps<{ projectId: number }>()
 
@@ -54,6 +61,34 @@ async function load() {
 
 onMounted(load)
 
+/**
+ * 编辑能力：先看这一版要不要开放（`editing.ts`），再看后端有没有 ffmpeg。
+ * 两道门都过了才真的进编辑器 —— 移动端目前停在第一道。
+ */
+const capsEditing = ref(true)
+const capsReason = ref('')
+
+onMounted(() => {
+  void loadCapabilities().then((c) => {
+    capsEditing.value = c.editing
+    capsReason.value = c.editingReason ?? ''
+  })
+})
+
+const editingAllowed = computed(() => MOBILE_EDITING_ENABLED && capsEditing.value)
+
+/** 点了「编辑视频」但进不去时的说明 */
+const blocked = reactive({ open: false, title: MOBILE_EDITING_TITLE, desc: MOBILE_EDITING_DESC })
+
+function askEditingBlocked() {
+  blocked.title = MOBILE_EDITING_ENABLED ? '这台设备不能剪辑' : MOBILE_EDITING_TITLE
+  blocked.desc =
+    MOBILE_EDITING_ENABLED && capsReason.value
+      ? capsReason.value
+      : MOBILE_EDITING_DESC
+  blocked.open = true
+}
+
 function pick() {
   input.value?.click()
 }
@@ -93,7 +128,14 @@ const menuActions = computed<MAction[]>(() => {
   const r = menu.resource
   const list: MAction[] = [{ key: 'preview', label: '预览' }]
   if (r?.kind === 'video') {
-    list.push({ key: 'edit', label: '编辑视频', hint: '时间轴截取片段 / 抽帧 / 提音频' })
+    // 入口保留：移动端暂不开放时置灰 + 标注，点了给说明，别让按钮凭空消失
+    list.push({
+      key: 'edit',
+      label: '编辑视频',
+      hint: editingAllowed.value ? '时间轴截取片段 / 抽帧 / 提音频' : MOBILE_EDITING_HINT,
+      disabled: !editingAllowed.value,
+      badge: editingAllowed.value ? undefined : '暂不开放',
+    })
   }
   list.push({ key: 'download', label: '下载到本机' })
   list.push({ key: 'remove', label: '删除资源', hint: '文件会从磁盘删除，不可恢复', danger: true })
@@ -110,7 +152,10 @@ function pickMenu(key: string) {
   menu.open = false
   if (!r) return
   if (key === 'preview') openPreview(r)
-  if (key === 'edit') openEditor(r)
+  if (key === 'edit') {
+    if (editingAllowed.value) openEditor(r)
+    else askEditingBlocked()
+  }
   if (key === 'download') window.location.href = resourceFileURL(props.projectId, r.id, true)
   if (key === 'remove') askRemove(r)
 }
@@ -480,5 +525,29 @@ function extLabel(r: Resource) {
       @close="removing.open = false"
       @confirm="confirmRemove"
     />
+
+    <!-- 剪辑入口保留但暂不开放：说清楚原因和替代路径 -->
+    <MSheet :open="blocked.open" :title="blocked.title" :desc="blocked.desc" @close="blocked.open = false">
+      <ul class="flex flex-col gap-2 text-[12.5px] leading-relaxed text-fg-muted">
+        <li class="flex gap-2">
+          <span class="text-fg-faint">·</span>
+          <span>桌面端：资源卡片上的铅笔图标进编辑器，支持截取片段 / 抽帧 / 提音频。</span>
+        </li>
+        <li class="flex gap-2">
+          <span class="text-fg-faint">·</span>
+          <span>手机端：上传、预览、编排分镜、调远程 ComfyUI 都正常，不受影响。</span>
+        </li>
+      </ul>
+
+      <template #footer>
+        <button
+          type="button"
+          class="h-11 w-full rounded-xl border border-line bg-raised/60 text-[14.5px] text-fg active:bg-raised"
+          @click="blocked.open = false"
+        >
+          知道了
+        </button>
+      </template>
+    </MSheet>
   </div>
 </template>

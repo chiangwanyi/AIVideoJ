@@ -4,7 +4,7 @@ import { formatBytes, formatRelative } from '../lib/format'
 import { kindLabel } from '../lib/resource'
 import type { Resource } from '../lib/types'
 
-const props = defineProps<{ resource: Resource }>()
+const props = defineProps<{ resource: Resource; editable?: boolean }>()
 
 const emit = defineEmits<{
   open: []
@@ -102,7 +102,7 @@ const extLabel = computed(() => props.resource.ext.replace('.', '').toUpperCase(
       </div>
 
       <button
-        v-if="resource.kind === 'video'"
+        v-if="resource.kind === 'video' && editable !== false"
         type="button"
         class="absolute right-9 top-2 grid size-6 place-items-center rounded-md border border-white/15 bg-black/55 text-white/75 opacity-0 backdrop-blur-sm transition hover:bg-violet-600/90 hover:text-white focus-visible:opacity-100 group-hover:opacity-100"
         aria-label="编辑视频（时间轴）"

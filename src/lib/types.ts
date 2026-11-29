@@ -12,6 +12,16 @@ export interface Project {
 
 export type ProjectSort = 'updated' | 'created' | 'name'
 
+/**
+ * 后端能力。部署环境决定：PC 上有 ffmpeg 能剪辑，APK 里不塞原生二进制，
+ * 剪辑一律交给远端，前端据此隐藏入口。
+ */
+export interface Capabilities {
+  editing: boolean
+  /** 不能编辑时后端给的原因，直接展示，不要自己编 */
+  editingReason?: string
+}
+
 /** 项目内的子模块。路由形如 #/p/<id>/resources，overview 是默认落地页。 */
 export const PROJECT_TABS = ['overview', 'resources', 'shots', 'workflows', 'export'] as const
 export type ProjectTab = (typeof PROJECT_TABS)[number]

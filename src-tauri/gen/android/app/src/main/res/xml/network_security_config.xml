@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  只给回环地址开明文 HTTP：后端就在本进程里听 127.0.0.1:18080。
+  其余域名一律仍走系统默认（禁止明文），不要图省事开 usesCleartextTraffic=true。
+-->
+<network-security-config>
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">127.0.0.1</domain>
+        <domain includeSubdomains="false">localhost</domain>
+    </domain-config>
+</network-security-config>

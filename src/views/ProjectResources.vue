@@ -6,6 +6,7 @@ import ResourceEditor from '../components/ResourceEditor.vue'
 import ResourcePreview from '../components/ResourcePreview.vue'
 import ResourceTextDialog from '../components/ResourceTextDialog.vue'
 import { api, uploadResources } from '../lib/api'
+import { loadCapabilities } from '../lib/caps'
 import { formatBytes } from '../lib/format'
 import { ACCEPT_ATTR, RESOURCE_EXT, RESOURCE_KINDS } from '../lib/resource'
 import type { Resource, ResourceKind } from '../lib/types'
@@ -56,6 +57,14 @@ async function load() {
 }
 
 onMounted(load)
+
+/** 没有 ffmpeg 的部署（APK）不显示编辑按钮，别让用户点进去吃 503 */
+const editable = ref(true)
+onMounted(() => {
+  void loadCapabilities().then((c) => {
+    editable.value = c.editing
+  })
+})
 
 /* ---------- 上传 ---------- */
 
@@ -323,6 +332,7 @@ async function submitText(payload: { name: string; content: string }) {
         v-for="r in filtered"
         :key="r.id"
         :resource="r"
+        :editable="editable"
         @open="openPreview(r)"
         @edit="openEditor(r)"
         @remove="askRemove(r)"

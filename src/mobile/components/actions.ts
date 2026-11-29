@@ -4,4 +4,8 @@ export interface MAction {
   label: string
   hint?: string
   danger?: boolean
+  /** 置灰但仍可点：用来给「暂不开放」的功能留入口，点了弹说明而不是没反应 */
+  disabled?: boolean
+  /** 置灰项右侧的小标签，例如「暂不开放」 */
+  badge?: string
 }

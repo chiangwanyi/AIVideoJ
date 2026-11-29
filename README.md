@@ -170,11 +170,46 @@ pnpm run go:build        # 产出 server/bin/aivideoj
 PORT=9000 ./bin/aivideoj
 ```
 
+## APP 化（Tauri 2 · Android）
+
+后端可以不改代码地被编成动态库，塞进 APK 里在进程内跑。一条命令出包（已签名）：
+
+```bash
+bash scripts/build-android-apk.sh arm64
+# → build/apk/aivideoj-0.1.0-arm64.apk（约 18MB：Go 11.7MB + 壳 4MB）
+```
+
+只编 Go 库的话是 `scripts/build-android-go.sh arm64` →
+`jniLibs/arm64-v8a/libaivideoj.so`。
+
+壳在 `src-tauri/`，只负责 dlopen 这个库和开窗口，不含业务逻辑。工具链装法
+（Rust 走 TUNA、SDK/NDK 用户级安装不需要 sudo）、签名密钥放哪、Gradle 镜像、
+`compileSdk` 从模板的 37 降到 36 的原因，以及全部已知坑都在
+[`src-tauri/README.md`](src-tauri/README.md)。
+
+APK 里**不塞 ffmpeg**：移动端不做剪辑 / 抽帧 / 拆音频。但入口**不删**——
+资源菜单里「编辑视频」置灰标注「暂不开放」，点开说明原因和替代路径；
+深链 `#/m/…/edit` 落到同一张说明页，不会把后端那句「找不到 ffmpeg」甩给用户。
+开关在 `src/mobile/editing.ts` 的 `MOBILE_EDITING_ENABLED`，以后内置 ffmpeg
+或接远端转码时改一处即可，桌面端不受影响。
+
+桌面端仍按 `GET /api/capabilities` 探测：没有 ffmpeg 时隐藏编辑入口。
+ComfyUI 和大模型本来就是 HTTP 服务，移动端填远程地址即可。
+
+`server/app.go` 是两种跑法的共同入口：桌面从环境变量拼配置（`DefaultConfig`），
+嵌入式由宿主显式传数据目录（Android 上进程 cwd 不可控，相对路径写不了数据）。
+用 `-tags cshared` 编出 c-shared 库，导出 `AIVideojStart` / `AIVideojAddr` /
+`AIVideojStop`。
+
+嵌入式下前端和 Go 不同源（`tauri.localhost` vs `127.0.0.1:18080`），
+`src/lib/api.ts` 的 `setApiBase()` 负责切基址，浏览器里行为不变。
+
 ## API
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
 | GET | `/api/health` | 健康检查 |
+| GET | `/api/capabilities` | 当前部署的能力，返回 `{ editing, editingReason? }`；没有 ffmpeg 时 `editing:false`。桌面端据此隐藏编辑入口，移动端固定走 `MOBILE_EDITING_ENABLED` 开关 |
 | GET | `/api/projects?sort=updated\|created\|name` | 项目列表，返回 `{ items: [...] }` |
 | POST | `/api/projects` | 新建项目，body `{ "name": "...", "description": "...", "defaultRatio": "16:9" }` |
 | GET | `/api/projects/{id}` | 单个项目 |
