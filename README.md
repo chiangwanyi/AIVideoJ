@@ -25,15 +25,16 @@ SQLite 驱动选纯 Go 的 `modernc.org/sqlite` 而不是 `mattn/go-sqlite3`，�
 ```
 AIVideoJ/                   # ← npm/pnpm 项目根，依赖装在根 node_modules
 ├── src/
-│   ├── App.vue             # 壳 + 极简 hash 路由（#/ 项目列表，#/p/:id 项目内，#/p/:id/shots/:sid 分镜详情）
+│   ├── App.vue             # 壳 + 极简 hash 路由（#/ 工作台首页，#/settings/:section 设置分区，#/p/:id 项目内，#/p/:id/shots/:sid 分镜详情）
 │   ├── views/
-│   │   ├── ProjectListView.vue  # 首页项目模块：列表 / 新建 / 编辑 / 删除
+│   │   ├── ProjectListView.vue  # 首页「项目」模块：列表 / 新建 / 编辑 / 删除
 │   │   ├── ProjectView.vue      # 项目壳：侧栏子模块导航（概览 / 资源 / 分镜…）
 │   │   ├── ProjectResources.vue # 资源子模块：上传 / 筛选 / 预览 / 删除
 │   │   ├── ProjectShots.vue     # 分镜子模块：网格 / 拖拽排序 / 新建
 │   │   ├── ShotDetail.vue       # 分镜详情页：预览 / 候选 / 中英提示词对照
-│   │   └── SettingsView.vue     # 全局设置：大模型接入（测试 / 启用 / 编辑 / 删除）
+│   │   └── SettingsView.vue     # 设置页：按 #/settings/:section 渲染分区（大模型 / ComfyUI / Agent SKILL / 通用配置）
 │   ├── components/
+│   │   ├── WorkbenchNav.vue     # 工作台左侧边栏（项目 / 大模型 / ComfyUI / Agent SKILL / 通用配置，同级切换）
 │   │   ├── ProjectCard.vue      # 项目卡片
 │   │   ├── ProjectDialog.vue    # 新建 / 编辑弹窗
 │   │   ├── ResourceCard.vue     # 资源卡片（首帧 / 缩略图 / 波形 / 类型占位）
@@ -54,6 +55,7 @@ AIVideoJ/                   # ← npm/pnpm 项目根，依赖装在根 node_modu
 │   │   ├── cover.ts             # 封面色板
 │   │   ├── theme.ts             # 主题状态（data-theme + localStorage 持久化）
 │   │   ├── llm.ts               # 大模型服务商预设（地址 / 默认模型 / 是否需要 key）
+│   │   ├── nav.ts               # 工作台导航与设置分区定义（侧边栏与路由共用）
 │   │   └── format.ts            # 相对时间 / 时长 / 文件体积格式化
 │   ├── main.ts
 │   └── style.css           # Tailwind 入口 + 主题语义色板
@@ -95,7 +97,7 @@ SQLite 文件默认在 `data/aivideoj.db`（可用 `AIVIDEOJ_DB` 覆盖）。`pn
 
 ## 主题
 
-界面支持深色（默认）/ 浅色两套主题，右上角太阳 / 月亮按钮切换，选择存在 localStorage（键 `aivideoj-theme`）。`index.html` 里有一段内联脚本在首帧前写好 `data-theme`，避免深色页面闪白。
+界面支持深色（默认）/ 浅色两套主题，左侧边栏底部的太阳 / 月亮按钮切换（窄屏时按钮在顶部品牌行右侧），选择存在 localStorage（键 `aivideoj-theme`）。`index.html` 里有一段内联脚本在首帧前写好 `data-theme`，避免深色页面闪白。
 
 配色不写在组件里，全部收敛到 `src/style.css` 的语义令牌（`[data-theme]` 只切换变量值）：
 
@@ -111,7 +113,7 @@ SQLite 文件默认在 `data/aivideoj.db`（可用 `AIVIDEOJ_DB` 覆盖）。`pn
 
 ## 大模型接入
 
-`#/settings` 里维护大模型接入配置，首页和项目页右上角的滑杆图标进入。
+首页左侧边栏的「大模型」进入（`#/settings/llm`），项目页右上角的滑杆图标也指向这里（后者落回上次停留的分区）。
 
 几个定性：
 
@@ -281,7 +283,9 @@ curl -X POST http://127.0.0.1:8080/api/projects \
 3. **项目内「分镜」子模块** —— 分镜 CRUD、拖拽排序、候选版本管理（挂资源 / 切换主版本 / 移除候选）、计划时长与成片时长统计；路由 `#/p/<id>/shots`；
    分镜详情是**独立页面**（`#/p/<id>/shots/<sid>`）而不是弹窗：左边主版本预览与候选条，右边参数与添加候选；类型为 `T2VA` 时额外给一块提示词窗口，左栏英文原始提示词（直接喂模型），右栏中文翻译（只读用），两栏独立保存；
 4. **视频编辑器** —— 资源卡片上的铅笔图标进入，PR 式时间轴（尺标 / 胶片条 / 播放头 / 可拖入出点 / 逐帧步进 / 范围循环），三条产出：截取片段、抽取单帧、提取音频；
-5. **全局设置 · 大模型接入** —— 路由 `#/settings`，配置多条 OpenAI 兼容接入（DeepSeek / 通义 / Kimi / 智谱 / OpenAI / Ollama / 自定义中转），支持连通性测试、切换生效配置、带着旧 key 编辑。
+5. **设置分区** —— 首页左侧边栏里「项目 / 大模型 / ComfyUI / Agent SKILL / 通用配置」并列同级，路由 `#/settings/:section`：
+   - **大模型**：配置多条 OpenAI 兼容接入（DeepSeek / 通义 / Kimi / 智谱 / OpenAI / Ollama / 自定义中转），支持连通性测试、切换生效配置、带着旧 key 编辑；
+   - **Agent SKILL** / **ComfyUI** / **通用配置**：目前只有分区与规划条目，后端接口未接。
 
 编辑器的几个约定：
 

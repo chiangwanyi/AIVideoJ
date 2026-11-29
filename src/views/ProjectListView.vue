@@ -3,7 +3,7 @@ import { onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import ConfirmDialog from '../components/ConfirmDialog.vue'
 import ProjectCard from '../components/ProjectCard.vue'
 import ProjectDialog from '../components/ProjectDialog.vue'
-import ThemeToggle from '../components/ThemeToggle.vue'
+import WorkbenchNav from '../components/WorkbenchNav.vue'
 import { api } from '../lib/api'
 import { toast } from '../lib/toast'
 import type { Project, ProjectSort, Ratio } from '../lib/types'
@@ -144,100 +144,67 @@ onUnmounted(() => document.removeEventListener('click', closeMenu))
 </script>
 
 <template>
-  <div class="min-h-full">
-    <header
-      class="sticky top-0 z-20 border-b border-line bg-canvas/85 backdrop-blur-md"
-    >
-      <div class="flex h-[52px] items-center gap-4 px-5">
-        <div class="flex items-center gap-2.5">
-          <div
-            class="grid size-[26px] place-items-center rounded-lg bg-gradient-to-br from-violet-500 to-cyan-400 text-[10px] font-extrabold tracking-tighter text-zinc-950"
-          >
-            AI
+  <div class="flex min-h-screen flex-col md:flex-row">
+    <WorkbenchNav active="projects" />
+
+    <div class="flex min-w-0 flex-1 flex-col">
+      <header class="border-b border-line bg-canvas/85 backdrop-blur-md md:sticky md:top-0 md:z-20">
+        <div class="flex min-h-[52px] flex-wrap items-center gap-x-3 gap-y-2 px-5 py-2.5">
+          <div class="flex items-baseline gap-2">
+            <h1 class="text-[13px] font-semibold tracking-tight text-fg">项目</h1>
+            <p class="hidden text-[11.5px] text-fg-subtle lg:block">
+              一个项目 = 一组分镜 + 素材 + 一条成片时间线
+            </p>
           </div>
-          <span class="text-[13px] font-semibold tracking-wide text-fg">AIVideoJ</span>
-        </div>
 
-        <nav class="flex items-center gap-1.5 text-[12.5px] text-fg-subtle">
-          <span>/</span>
-          <span class="text-fg">项目</span>
-        </nav>
-
-        <div class="ml-auto flex items-center gap-2.5">
-          <a
-            href="#/settings"
-            class="grid size-[26px] place-items-center rounded-md border border-line bg-panel text-fg-muted transition hover:border-line-strong hover:bg-soft hover:text-fg"
-            title="设置 · 大模型接入"
-            aria-label="设置"
-          >
-            <svg
-              width="14"
-              height="14"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.7"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            >
-              <path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6" />
-            </svg>
-          </a>
-          <ThemeToggle />
-          <span
-            class="inline-flex h-[26px] items-center gap-1.5 rounded-md border px-2.5 text-[11.5px]"
-            :class="
-              online
-                ? 'border-line bg-panel text-fg-muted'
-                : 'border-amber-500/30 bg-amber-500/[0.07] text-warning'
-            "
-          >
+          <div class="ml-auto flex items-center gap-2.5">
             <span
-              class="size-1.5 rounded-full"
-              :class="online ? 'bg-emerald-400' : 'bg-amber-400'"
-            />
-            {{ online ? '服务在线' : '服务离线' }}
-          </span>
-          <button
-            type="button"
-            class="inline-flex h-[30px] items-center gap-1.5 rounded-lg bg-violet-600 px-3 text-[12.5px] font-medium text-white transition hover:bg-violet-500"
-            @click="openCreate"
-          >
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round">
-              <path d="M12 5v14M5 12h14" />
-            </svg>
-            新建项目
-          </button>
-        </div>
-      </div>
-    </header>
+              class="hidden h-[26px] items-center gap-1.5 rounded-md border px-2.5 text-[11.5px] sm:inline-flex"
+              :class="
+                online
+                  ? 'border-line bg-panel text-fg-muted'
+                  : 'border-amber-500/30 bg-amber-500/[0.07] text-warning'
+              "
+            >
+              <span
+                class="size-1.5 rounded-full"
+                :class="online ? 'bg-emerald-400' : 'bg-amber-400'"
+              />
+              {{ online ? '服务在线' : '服务离线' }}
+            </span>
 
-    <main class="px-5 pb-20 pt-5 lg:px-8">
-      <div class="mb-5 flex items-start gap-3">
-        <div>
-          <h1 class="text-[17px] font-semibold tracking-tight text-fg">项目</h1>
-          <p class="mt-0.5 text-[12px] text-fg-subtle">
-            一个项目 = 一组分镜 + 素材 + 一条成片时间线
-          </p>
-        </div>
-        <div class="ml-auto flex gap-0.5 rounded-lg border border-line bg-panel p-0.5">
-          <button
-            v-for="opt in sortOptions"
-            :key="opt.key"
-            type="button"
-            class="h-6 rounded-md px-2.5 text-[11.5px] transition"
-            :class="
-              sort === opt.key
-                ? 'bg-raised text-fg shadow-sm'
-                : 'text-fg-subtle hover:text-fg-body'
-            "
-            @click="sort = opt.key"
-          >
-            {{ opt.label }}
-          </button>
-        </div>
-      </div>
+            <div class="flex gap-0.5 rounded-lg border border-line bg-panel p-0.5">
+              <button
+                v-for="opt in sortOptions"
+                :key="opt.key"
+                type="button"
+                class="h-6 rounded-md px-2.5 text-[11.5px] transition"
+                :class="
+                  sort === opt.key
+                    ? 'bg-raised text-fg shadow-sm'
+                    : 'text-fg-subtle hover:text-fg-body'
+                "
+                @click="sort = opt.key"
+              >
+                {{ opt.label }}
+              </button>
+            </div>
 
+            <button
+              type="button"
+              class="inline-flex h-[30px] items-center gap-1.5 rounded-lg bg-violet-600 px-3 text-[12.5px] font-medium text-white transition hover:bg-violet-500"
+              @click="openCreate"
+            >
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round">
+                <path d="M12 5v14M5 12h14" />
+              </svg>
+              新建项目
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <main class="px-5 pb-20 pt-5 lg:px-8">
       <div v-if="loading" class="grid grid-cols-[repeat(auto-fill,minmax(268px,1fr))] gap-3.5">
         <div
           v-for="i in 3"
@@ -295,9 +262,9 @@ onUnmounted(() => document.removeEventListener('click', closeMenu))
           新建第一个项目
         </button>
       </div>
-    </main>
+      </main>
 
-    <!-- 卡片操作菜单 -->
+      <!-- 卡片操作菜单 -->
     <Teleport to="body">
       <div
         v-if="menu.open"
@@ -342,5 +309,6 @@ onUnmounted(() => document.removeEventListener('click', closeMenu))
       @close="removing.open = false"
       @confirm="confirmDelete"
     />
+    </div>
   </div>
 </template>

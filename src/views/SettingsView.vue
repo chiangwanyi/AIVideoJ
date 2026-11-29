@@ -1,16 +1,25 @@
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import ConfirmDialog from '../components/ConfirmDialog.vue'
 import LlmConfigDialog from '../components/LlmConfigDialog.vue'
-import ThemeToggle from '../components/ThemeToggle.vue'
+import WorkbenchNav from '../components/WorkbenchNav.vue'
 import { api } from '../lib/api'
 import { providerLabel } from '../lib/llm'
 import { formatRelative } from '../lib/format'
 import { toast } from '../lib/toast'
+import { SETTINGS_SECTIONS, rememberSection, type SettingsSection } from '../lib/nav'
 import type { LlmConfig, LlmConfigInput, LlmTestResult } from '../lib/types'
 
+/* 分区由路由决定，侧边栏和标题都跟着它走 */
+const props = defineProps<{ section: SettingsSection }>()
+
+const current = computed(
+  () => SETTINGS_SECTIONS.find((s) => s.key === props.section) ?? SETTINGS_SECTIONS[0],
+)
+
+/* ---------- 大模型 ---------- */
 const configs = ref<LlmConfig[]>([])
-const loading = ref(true)
+const loading = ref(false)
 
 async function load() {
   loading.value = true
@@ -23,7 +32,18 @@ async function load() {
   }
 }
 
-onMounted(load)
+onMounted(() => {
+  rememberSection(props.section)
+  if (props.section === 'llm') load()
+})
+
+watch(
+  () => props.section,
+  (s) => {
+    rememberSection(s)
+    if (s === 'llm') load()
+  },
+)
 
 /* ---------- 新建 / 编辑 ---------- */
 const dialog = reactive({
@@ -134,171 +154,241 @@ async function confirmDelete() {
     removing.busy = false
   }
 }
+
+/* ---------- 占位分区的规划条目 ---------- */
+const plans = {
+  skill: [
+    { name: '技能清单', note: '扫描技能目录，列出每个 SKILL.md 的名称与触发说明' },
+    { name: '启用 / 停用', note: '按项目决定哪些技能参与提示词生成，停用的不出现在调用链里' },
+    { name: '内容查看', note: '就地查看 SKILL.md 正文与引用资源，不跳编辑器' },
+  ],
+  comfyui: [
+    { name: '服务地址', note: '局域网或远程 ComfyUI 地址，例如 http://127.0.0.1:8188' },
+    { name: '工作流模板', note: 'API JSON 导入、字段映射与默认参数' },
+    { name: '连通性测试', note: '向 /system_stats 发一次请求，失败时带回上游原话' },
+  ],
+  general: [
+    { name: '外观', note: '主题与界面密度' },
+    { name: '默认生成参数', note: '分辨率、帧率、时长，新建分镜时作为初值' },
+    { name: '数据', note: '数据库路径、备份与导出' },
+  ],
+} as const
 </script>
 
 <template>
-  <div class="min-h-full">
-    <header class="sticky top-0 z-20 border-b border-line bg-canvas/85 backdrop-blur-md">
-      <div class="flex h-[52px] items-center gap-4 px-5">
-        <a href="#/" class="flex items-center gap-2.5">
-          <div
-            class="grid size-[26px] place-items-center rounded-lg bg-gradient-to-br from-violet-500 to-cyan-400 text-[10px] font-extrabold tracking-tighter text-zinc-950"
-          >
-            AI
+  <div class="flex min-h-screen flex-col md:flex-row">
+    <WorkbenchNav :active="section" />
+
+    <div class="flex min-w-0 flex-1 flex-col">
+      <header class="border-b border-line bg-canvas/85 backdrop-blur-md md:sticky md:top-0 md:z-20">
+        <div class="flex min-h-[52px] items-center gap-3 px-5 py-2.5">
+          <div class="flex items-baseline gap-2">
+            <h1 class="text-[13px] font-semibold tracking-tight text-fg">{{ current.label }}</h1>
+            <p class="hidden text-[11.5px] text-fg-subtle lg:block">{{ current.description }}</p>
           </div>
-          <span class="text-[13px] font-semibold tracking-wide text-fg">AIVideoJ</span>
-        </a>
-        <nav class="flex items-center gap-1.5 text-[12.5px] text-fg-subtle">
-          <a href="#/" class="transition hover:text-fg-body">项目</a>
-          <span>/</span>
-          <span class="text-fg">设置</span>
-        </nav>
-        <div class="ml-auto flex items-center gap-2.5">
-          <ThemeToggle />
+          <div class="ml-auto flex items-center gap-2.5">
+            <button
+              v-if="section === 'llm'"
+              type="button"
+              class="inline-flex h-[30px] items-center gap-1.5 rounded-lg bg-violet-600 px-3 text-[12.5px] font-medium text-white transition hover:bg-violet-500"
+              @click="openCreate"
+            >
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round">
+                <path d="M12 5v14M5 12h14" />
+              </svg>
+              接入模型
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <main class="px-5 pb-20 pt-5 lg:px-8">
+        <!-- 大模型 -->
+        <section v-if="section === 'llm'">
+          <p class="text-[12px] leading-relaxed text-fg-subtle">
+            全局生效，供所有项目共用。只支持 OpenAI 兼容协议（<code class="font-mono text-[11px]">POST /chat/completions</code>），
+            同一时间只有一条配置处于生效状态。
+          </p>
+
+        <div v-if="loading" class="mt-4 h-24 animate-pulse rounded-xl border border-line bg-panel/50" />
+
+        <div
+          v-else-if="!configs.length"
+          class="mt-4 rounded-xl border border-dashed border-line bg-panel/30 px-5 py-10 text-center"
+        >
+          <p class="text-[13px] text-fg-body">还没接入任何模型</p>
+          <p class="mx-auto mt-1.5 max-w-[420px] text-[11.5px] leading-relaxed text-fg-subtle">
+            提示词生成、分镜翻译这些能力都要走这里配置的接口。填地址和 key 即可，密钥只存本地数据库，接口不会把它回传给前端。
+          </p>
           <button
             type="button"
-            class="inline-flex h-[30px] items-center gap-1.5 rounded-lg bg-violet-600 px-3 text-[12.5px] font-medium text-white transition hover:bg-violet-500"
+            class="mt-4 inline-flex h-[30px] items-center rounded-lg border border-line bg-raised/60 px-3.5 text-[12.5px] text-fg transition hover:bg-raised"
             @click="openCreate"
           >
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round">
-              <path d="M12 5v14M5 12h14" />
-            </svg>
-            接入模型
+            接入第一个模型
           </button>
         </div>
-      </div>
-    </header>
 
-    <main class="px-5 pb-20 pt-6 lg:px-8">
-      <h1 class="text-[15px] font-semibold tracking-tight text-fg">大模型</h1>
-      <p class="mt-1 text-[12px] leading-relaxed text-fg-subtle">
-        全局生效，供所有项目共用。只支持 OpenAI 兼容协议（<code class="font-mono text-[11px]">POST /chat/completions</code>），
-        同一时间只有一条配置处于生效状态。
-      </p>
+        <ul v-else class="mt-4 space-y-2.5">
+          <li
+            v-for="c in configs"
+            :key="c.id"
+            class="rounded-xl border bg-panel/40 px-4 py-3.5 transition"
+            :class="c.isActive ? 'border-violet-500/35 bg-violet-500/[0.05]' : 'border-line'"
+          >
+            <div class="flex flex-wrap items-start gap-x-3 gap-y-1.5">
+              <div class="min-w-0 flex-1">
+                <p class="flex items-center gap-2 text-[13px] font-medium text-fg">
+                  <span class="truncate">{{ c.name }}</span>
+                  <span
+                    v-if="c.isActive"
+                    class="shrink-0 rounded bg-violet-500/15 px-1.5 py-px text-[10px] font-normal text-brand"
+                  >
+                    生效中
+                  </span>
+                </p>
+                <p class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11.5px] text-fg-subtle">
+                  <span>{{ providerLabel(c.provider) }}</span>
+                  <span class="text-fg-faint">·</span>
+                  <span class="font-mono text-[11px] text-fg-muted">{{ c.model }}</span>
+                  <span class="text-fg-faint">·</span>
+                  <span>temperature {{ c.temperature }}</span>
+                  <span class="text-fg-faint">·</span>
+                  <span>maxTokens {{ c.maxTokens }}</span>
+                </p>
+                <p class="mt-1 truncate font-mono text-[10.5px] text-fg-subtle">{{ c.baseUrl }}</p>
+                <p class="mt-1 text-[10.5px] text-fg-subtle">
+                  密钥
+                  <span class="font-mono text-fg-muted">{{ c.hasKey ? c.keyHint : '未设置（无鉴权）' }}</span>
+                  <span class="ml-2 text-fg-faint">更新于 {{ formatRelative(c.updatedAt) }}</span>
+                </p>
+              </div>
 
-      <div v-if="loading" class="mt-4 h-24 animate-pulse rounded-xl border border-line bg-panel/50" />
-
-      <div
-        v-else-if="!configs.length"
-        class="mt-4 rounded-xl border border-dashed border-line bg-panel/30 px-5 py-10 text-center"
-      >
-        <p class="text-[13px] text-fg-body">还没接入任何模型</p>
-        <p class="mx-auto mt-1.5 max-w-[420px] text-[11.5px] leading-relaxed text-fg-subtle">
-          提示词生成、分镜翻译这些能力都要走这里配置的接口。填地址和 key 即可，密钥只存本地数据库，接口不会把它回传给前端。
-        </p>
-        <button
-          type="button"
-          class="mt-4 inline-flex h-[30px] items-center rounded-lg border border-line bg-raised/60 px-3.5 text-[12.5px] text-fg transition hover:bg-raised"
-          @click="openCreate"
-        >
-          接入第一个模型
-        </button>
-      </div>
-
-      <ul v-else class="mt-4 space-y-2.5">
-        <li
-          v-for="c in configs"
-          :key="c.id"
-          class="rounded-xl border bg-panel/40 px-4 py-3.5 transition"
-          :class="c.isActive ? 'border-violet-500/35 bg-violet-500/[0.05]' : 'border-line'"
-        >
-          <div class="flex flex-wrap items-start gap-x-3 gap-y-1.5">
-            <div class="min-w-0 flex-1">
-              <p class="flex items-center gap-2 text-[13px] font-medium text-fg">
-                <span class="truncate">{{ c.name }}</span>
-                <span
-                  v-if="c.isActive"
-                  class="shrink-0 rounded bg-violet-500/15 px-1.5 py-px text-[10px] font-normal text-brand"
+              <div class="flex shrink-0 items-center gap-1.5">
+                <button
+                  type="button"
+                  :disabled="testing === c.id"
+                  class="h-[27px] rounded-lg border border-line bg-canvas px-2.5 text-[11.5px] text-fg-body transition hover:border-line-strong hover:text-fg disabled:cursor-not-allowed disabled:text-fg-subtle"
+                  @click="test(c)"
                 >
-                  生效中
+                  {{ testing === c.id ? '测试中…' : '测试' }}
+                </button>
+                <button
+                  v-if="!c.isActive"
+                  type="button"
+                  :disabled="activating === c.id"
+                  class="h-[27px] rounded-lg border border-line bg-canvas px-2.5 text-[11.5px] text-fg-body transition hover:border-line-strong hover:text-fg disabled:cursor-not-allowed disabled:text-fg-subtle"
+                  @click="activate(c)"
+                >
+                  {{ activating === c.id ? '启用中…' : '启用' }}
+                </button>
+                <button
+                  type="button"
+                  class="h-[27px] rounded-lg border border-line bg-canvas px-2.5 text-[11.5px] text-fg-body transition hover:border-line-strong hover:text-fg"
+                  @click="openEdit(c)"
+                >
+                  编辑
+                </button>
+                <button
+                  type="button"
+                  class="h-[27px] rounded-lg border border-rose-500/25 bg-canvas px-2.5 text-[11.5px] text-danger transition hover:border-rose-500/50"
+                  @click="askDelete(c)"
+                >
+                  删除
+                </button>
+              </div>
+            </div>
+
+            <!-- 测试结果就地显示：失败时把上游原话带出来，别只说「测试失败」 -->
+            <div
+              v-if="isPending(c.id)"
+              class="mt-2.5 rounded-lg border border-line bg-canvas/60 px-2.5 py-1.5 text-[11.5px] text-fg-subtle"
+            >
+              正在请求 <span class="font-mono text-[10.5px]">{{ c.baseUrl }}</span> …
+            </div>
+            <div
+              v-else-if="testResult(c.id)"
+              class="mt-2.5 rounded-lg border px-2.5 py-2 text-[11.5px] leading-relaxed"
+              :class="
+                testResult(c.id)!.ok
+                  ? 'border-emerald-500/30 bg-emerald-500/[0.07] text-success'
+                  : 'border-rose-500/30 bg-rose-500/[0.07] text-danger'
+              "
+            >
+              <template v-if="testResult(c.id)!.ok">
+                连通正常 · {{ testResult(c.id)!.latencyMs }}ms
+                <span v-if="testResult(c.id)!.reply" class="text-fg-muted"> · 回复「{{ testResult(c.id)!.reply }}」</span>
+              </template>
+              <template v-else>
+                {{ testResult(c.id)!.error }}
+                <span class="mt-0.5 block font-mono text-[10.5px] text-fg-subtle">
+                  {{ testResult(c.id)!.endpoint || c.baseUrl }}
                 </span>
-              </p>
-              <p class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11.5px] text-fg-subtle">
-                <span>{{ providerLabel(c.provider) }}</span>
-                <span class="text-fg-faint">·</span>
-                <span class="font-mono text-[11px] text-fg-muted">{{ c.model }}</span>
-                <span class="text-fg-faint">·</span>
-                <span>temperature {{ c.temperature }}</span>
-                <span class="text-fg-faint">·</span>
-                <span>maxTokens {{ c.maxTokens }}</span>
-              </p>
-              <p class="mt-1 truncate font-mono text-[10.5px] text-fg-subtle">{{ c.baseUrl }}</p>
-              <p class="mt-1 text-[10.5px] text-fg-subtle">
-                密钥
-                <span class="font-mono text-fg-muted">{{ c.hasKey ? c.keyHint : '未设置（无鉴权）' }}</span>
-                <span class="ml-2 text-fg-faint">更新于 {{ formatRelative(c.updatedAt) }}</span>
-              </p>
+              </template>
             </div>
+          </li>
+        </ul>
 
-            <div class="flex shrink-0 items-center gap-1.5">
-              <button
-                type="button"
-                :disabled="testing === c.id"
-                class="h-[27px] rounded-lg border border-line bg-canvas px-2.5 text-[11.5px] text-fg-body transition hover:border-line-strong hover:text-fg disabled:cursor-not-allowed disabled:text-fg-subtle"
-                @click="test(c)"
-              >
-                {{ testing === c.id ? '测试中…' : '测试' }}
-              </button>
-              <button
-                v-if="!c.isActive"
-                type="button"
-                :disabled="activating === c.id"
-                class="h-[27px] rounded-lg border border-line bg-canvas px-2.5 text-[11.5px] text-fg-body transition hover:border-line-strong hover:text-fg disabled:cursor-not-allowed disabled:text-fg-subtle"
-                @click="activate(c)"
-              >
-                {{ activating === c.id ? '启用中…' : '启用' }}
-              </button>
-              <button
-                type="button"
-                class="h-[27px] rounded-lg border border-line bg-canvas px-2.5 text-[11.5px] text-fg-body transition hover:border-line-strong hover:text-fg"
-                @click="openEdit(c)"
-              >
-                编辑
-              </button>
-              <button
-                type="button"
-                class="h-[27px] rounded-lg border border-rose-500/25 bg-canvas px-2.5 text-[11.5px] text-danger transition hover:border-rose-500/50"
-                @click="askDelete(c)"
-              >
-                删除
-              </button>
-            </div>
-          </div>
+        <p class="mt-5 text-[11px] leading-relaxed text-fg-subtle">
+          密钥以明文存进本地 SQLite（<code class="font-mono text-[10.5px]">data/aivideoj.db</code>），
+          备份数据库等于备份密钥，别把这个文件传出去。
+        </p>
+      </section>
 
-          <!-- 测试结果就地显示：失败时把上游原话带出来，别只说「测试失败」 -->
-          <div
-            v-if="isPending(c.id)"
-            class="mt-2.5 rounded-lg border border-line bg-canvas/60 px-2.5 py-1.5 text-[11.5px] text-fg-subtle"
+      <!-- Agent SKILL -->
+      <section v-else-if="section === 'skill'">
+        <p class="flex items-baseline gap-2 text-[12px] leading-relaxed text-fg-subtle">
+          <span class="shrink-0 rounded bg-amber-500/15 px-1.5 py-px text-[10px] text-warning">待接入</span>
+          技能目录里的 SKILL.md 决定提示词怎么写、分镜怎么拆。这一块还没接后端，下面是要做的内容。
+        </p>
+        <ul class="mt-4 space-y-2.5">
+          <li
+            v-for="p in plans.skill"
+            :key="p.name"
+            class="rounded-xl border border-dashed border-line bg-panel/25 px-4 py-3"
           >
-            正在请求 <span class="font-mono text-[10.5px]">{{ c.baseUrl }}</span> …
-          </div>
-          <div
-            v-else-if="testResult(c.id)"
-            class="mt-2.5 rounded-lg border px-2.5 py-2 text-[11.5px] leading-relaxed"
-            :class="
-              testResult(c.id)!.ok
-                ? 'border-emerald-500/30 bg-emerald-500/[0.07] text-success'
-                : 'border-rose-500/30 bg-rose-500/[0.07] text-danger'
-            "
-          >
-            <template v-if="testResult(c.id)!.ok">
-              连通正常 · {{ testResult(c.id)!.latencyMs }}ms
-              <span v-if="testResult(c.id)!.reply" class="text-fg-muted"> · 回复「{{ testResult(c.id)!.reply }}」</span>
-            </template>
-            <template v-else>
-              {{ testResult(c.id)!.error }}
-              <span class="mt-0.5 block font-mono text-[10.5px] text-fg-subtle">
-                {{ testResult(c.id)!.endpoint || c.baseUrl }}
-              </span>
-            </template>
-          </div>
-        </li>
-      </ul>
+            <p class="text-[12.5px] font-medium text-fg-body">{{ p.name }}</p>
+            <p class="mt-0.5 text-[11.5px] leading-relaxed text-fg-subtle">{{ p.note }}</p>
+          </li>
+        </ul>
+      </section>
 
-      <p class="mt-5 text-[11px] leading-relaxed text-fg-subtle">
-        密钥以明文存进本地 SQLite（<code class="font-mono text-[10.5px]">data/aivideoj.db</code>），
-        备份数据库等于备份密钥，别把这个文件传出去。
-      </p>
+      <!-- ComfyUI -->
+      <section v-else-if="section === 'comfyui'">
+        <p class="flex items-baseline gap-2 text-[12px] leading-relaxed text-fg-subtle">
+          <span class="shrink-0 rounded bg-amber-500/15 px-1.5 py-px text-[10px] text-warning">待接入</span>
+          生成链路的目标服务。地址可填本机或局域网，手机端填远程地址即可。当前只有早期内存任务，
+          还没有真正的 /prompt 调用。
+        </p>
+        <ul class="mt-4 space-y-2.5">
+          <li
+            v-for="p in plans.comfyui"
+            :key="p.name"
+            class="rounded-xl border border-dashed border-line bg-panel/25 px-4 py-3"
+          >
+            <p class="text-[12.5px] font-medium text-fg-body">{{ p.name }}</p>
+            <p class="mt-0.5 text-[11.5px] leading-relaxed text-fg-subtle">{{ p.note }}</p>
+          </li>
+        </ul>
+      </section>
+
+      <!-- 通用配置 -->
+      <section v-else>
+        <p class="flex items-baseline gap-2 text-[12px] leading-relaxed text-fg-subtle">
+          <span class="shrink-0 rounded bg-amber-500/15 px-1.5 py-px text-[10px] text-warning">待接入</span>
+          主题切换在左侧边栏底部，剩下的默认参数和数据管理还没接后端。
+        </p>
+        <ul class="mt-4 space-y-2.5">
+          <li
+            v-for="p in plans.general"
+            :key="p.name"
+            class="rounded-xl border border-dashed border-line bg-panel/25 px-4 py-3"
+          >
+            <p class="text-[12.5px] font-medium text-fg-body">{{ p.name }}</p>
+            <p class="mt-0.5 text-[11.5px] leading-relaxed text-fg-subtle">{{ p.note }}</p>
+          </li>
+        </ul>
+      </section>
     </main>
 
     <LlmConfigDialog
@@ -321,5 +411,6 @@ async function confirmDelete() {
       @close="removing.open = false"
       @confirm="confirmDelete"
     />
+    </div>
   </div>
 </template>
