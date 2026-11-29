@@ -3,7 +3,15 @@
 set -Eeuo pipefail
 
 PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# go.mod 在 server/ 下，所有 go 子命令必须在这个目录里执行，
+# 从项目根跑 `go vet ./...` 只会得到 "directory prefix . does not contain main module"。
+GO_DIR="$PROJECT_ROOT/server"
 cd "$PROJECT_ROOT"
+
+if [[ ! -f "$GO_DIR/go.mod" ]]; then
+    echo "ERROR: 未找到 $GO_DIR/go.mod，无法执行 Go 验证。" >&2
+    exit 1
+fi
 
 # 识别操作系统
 OS="$(uname -s)"
@@ -22,7 +30,7 @@ case "$OS" in
 esac
 
 # 项目内部缓存和临时目录
-mkdir -p .cache/go-build .tmp/go
+mkdir -p .cache/go-build .tmp/go .tmp/verify
 
 export GOCACHE="$PROJECT_ROOT/.cache/go-build"
 export GOTMPDIR="$PROJECT_ROOT/.tmp/go"
@@ -59,7 +67,7 @@ run_check() {
 check_format() {
     local unformatted
 
-    # 扫描 Go 源文件，排除 Git、缓存、临时目录和回收站。
+    # 扫描 Go 源文件，排除 Git、缓存、临时目录、回收站和前端依赖。
     # find 或 gofmt 执行失败时，必须将其作为检查失败处理。
     if ! unformatted="$(
         find . \
@@ -67,7 +75,8 @@ check_format() {
                 -name .git -o \
                 -name .cache -o \
                 -name .tmp -o \
-                -name .Trash-0 \
+                -name .Trash-0 -o \
+                -name node_modules \
             \) -prune \) -o \
             \( -type f -name '*.go' -exec gofmt -l {} + \)
     )"; then
@@ -87,10 +96,23 @@ check_format() {
 echo
 echo "========== Go Verification =========="
 
+check_vet() {
+    ( cd "$GO_DIR" && go vet ./... )
+}
+
+check_test() {
+    ( cd "$GO_DIR" && go test ./... )
+}
+
+# 产物丢到 .tmp/verify，不在工作区里留二进制
+check_build() {
+    ( cd "$GO_DIR" && go build -o "$PROJECT_ROOT/.tmp/verify/" ./... )
+}
+
 run_check "1/4 Format check" check_format
-run_check "2/4 Vet" go vet ./...
-run_check "3/4 Test" go test ./...
-run_check "4/4 Build" go build ./...
+run_check "2/4 Vet" check_vet
+run_check "3/4 Test" check_test
+run_check "4/4 Build" check_build
 
 # 最终结果汇总
 echo
