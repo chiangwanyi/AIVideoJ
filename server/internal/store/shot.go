@@ -4,6 +4,9 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"os"
+	"path"
+	"path/filepath"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -30,10 +33,14 @@ type Shot struct {
 	Note          string    `json:"note"`
 	PromptEN      string    `json:"promptEn"` // 英文原始提示词，生成时直接喂模型
 	PromptZH      string    `json:"promptZh"` // 中文翻译，只用于界面阅读
-	Takes         []Take    `json:"takes"`
-	PrimaryTakeID int64     `json:"primaryTakeId"` // 0 表示还没选主版本
-	CreatedAt     time.Time `json:"createdAt"`
-	UpdatedAt     time.Time `json:"updatedAt"`
+	// PromptResourceID 指向项目资源里那份提示词文本（resources.kind = text）。
+	// 提示词既是分镜字段，也是可以浏览 / 下载 / 备份的项目资产，两处内容由
+	// syncPromptResource 单点写入，不允许别处改这份文件。
+	PromptResourceID int64     `json:"promptResourceId"`
+	Takes            []Take    `json:"takes"`
+	PrimaryTakeID    int64     `json:"primaryTakeId"` // 0 表示还没选主版本
+	CreatedAt        time.Time `json:"createdAt"`
+	UpdatedAt        time.Time `json:"updatedAt"`
 }
 
 type Take struct {
@@ -89,11 +96,12 @@ var shotTypes = map[string]string{
 }
 
 type ShotStore struct {
-	db *sql.DB
+	db  *sql.DB
+	res *ResourceStore // 提示词镜像要落资源目录，没有它就不写资源（单测/裁剪场景）
 }
 
-func NewShotStore(db *sql.DB) *ShotStore {
-	return &ShotStore{db: db}
+func NewShotStore(db *sql.DB, res *ResourceStore) *ShotStore {
+	return &ShotStore{db: db, res: res}
 }
 
 const takeColumns = `
@@ -105,7 +113,7 @@ const takeColumns = `
 func (s *ShotStore) List(projectID int64) ([]Shot, error) {
 	rows, err := s.db.Query(`
 		SELECT id, project_id, position, name, shot_type, ratio, duration_sec, note,
-		       prompt_en, prompt_zh, created_at, updated_at
+		       prompt_en, prompt_zh, prompt_resource_id, created_at, updated_at
 		FROM shots WHERE project_id = ? ORDER BY position ASC, id ASC`, projectID)
 	if err != nil {
 		return nil, fmt.Errorf("查询分镜列表: %w", err)
@@ -170,7 +178,7 @@ func (s *ShotStore) takesForProject(projectID int64) ([]Take, error) {
 func (s *ShotStore) Get(projectID, shotID int64) (Shot, error) {
 	row := s.db.QueryRow(`
 		SELECT id, project_id, position, name, shot_type, ratio, duration_sec, note,
-		       prompt_en, prompt_zh, created_at, updated_at
+		       prompt_en, prompt_zh, prompt_resource_id, created_at, updated_at
 		FROM shots WHERE project_id = ? AND id = ?`, projectID, shotID)
 	sh, err := scanShot(row)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -243,7 +251,12 @@ func (s *ShotStore) Create(projectID int64, in ShotInput, defaultRatio string) (
 		return Shot{}, fmt.Errorf("读取分镜 ID: %w", err)
 	}
 	s.touchProject(projectID)
-	return s.Get(projectID, id)
+
+	sh, err := s.Get(projectID, id)
+	if err != nil {
+		return Shot{}, err
+	}
+	return s.withPromptResource(projectID, sh), nil
 }
 
 // ShotPatch 是「未提供 = 不改」的语义，用指针区分空字符串和没传。
@@ -307,10 +320,133 @@ func (s *ShotStore) Update(projectID, shotID int64, p ShotPatch) (Shot, error) {
 		return Shot{}, fmt.Errorf("更新分镜: %w", err)
 	}
 	s.touchProject(projectID)
-	return s.Get(projectID, shotID)
+
+	sh, err := s.Get(projectID, shotID)
+	if err != nil {
+		return Shot{}, err
+	}
+	return s.withPromptResource(projectID, sh), nil
+}
+
+// withPromptResource 把提示词镜像到项目资源里，并把资源 ID 回填进返回值。
+// 失败只记日志：提示词已经进库了，一份镜像写不下去不该让整次保存报错。
+func (s *ShotStore) withPromptResource(projectID int64, sh Shot) Shot {
+	rid, err := s.syncPromptResource(projectID, sh)
+	if err != nil {
+		logServerError("同步分镜提示词资源", err)
+	}
+	if rid > 0 {
+		sh.PromptResourceID = rid
+	}
+	return sh
+}
+
+// syncPromptResource 让 resources 里那份提示词文本跟分镜字段保持一致。
+//
+// 单点写入：只有这里能改这个文件，界面上那份文本资源是只读快照（没开编辑接口），
+// 所以不存在两边各改一半的问题。文件内容不含时间戳，内容没变就不重写磁盘。
+func (s *ShotStore) syncPromptResource(projectID int64, sh Shot) (int64, error) {
+	if s.res == nil {
+		return 0, nil
+	}
+	content := promptFileContent(sh)
+	name := promptResourceName(sh)
+
+	if sh.PromptResourceID > 0 {
+		cur, err := s.res.Get(projectID, sh.PromptResourceID)
+		if err == nil {
+			path := s.res.FilePath(projectID, cur.Stored)
+			old, readErr := os.ReadFile(path)
+			changed := readErr != nil || string(old) != content
+			if changed {
+				if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+					return cur.ID, fmt.Errorf("写入提示词资源: %w", err)
+				}
+			}
+			// 分镜改名 / 换位置后，资源名也得跟着走，否则资源列表里对不上号。
+			if changed || cur.Name != name || cur.Size != int64(len(content)) {
+				if err := s.res.RenameAndResize(projectID, cur.ID, name, int64(len(content))); err != nil {
+					return cur.ID, err
+				}
+			}
+			return cur.ID, nil
+		}
+		if !errors.Is(err, ErrResourceNotFound) {
+			return sh.PromptResourceID, err
+		}
+		// 资源被人在资源页删了：下面重建一份，不让分镜指着一个不存在的 ID。
+	}
+
+	dir, err := s.res.EnsureProjectDir(projectID)
+	if err != nil {
+		return 0, err
+	}
+	stored := StoredName(".md")
+	if err := os.WriteFile(filepath.Join(dir, stored), []byte(content), 0o644); err != nil {
+		return 0, fmt.Errorf("写入提示词资源: %w", err)
+	}
+	res, err := s.res.Create(projectID, name, KindText, ".md", MimeOf(".md", KindText), stored, int64(len(content)))
+	if err != nil {
+		_ = os.Remove(filepath.Join(dir, stored))
+		return 0, err
+	}
+	if _, err := s.db.Exec(
+		`UPDATE shots SET prompt_resource_id = ? WHERE project_id = ? AND id = ?`,
+		res.ID, projectID, sh.ID); err != nil {
+		return res.ID, fmt.Errorf("回填提示词资源 ID: %w", err)
+	}
+	return res.ID, nil
+}
+
+// ClearPromptResourceRef 在提示词资源被单独删除后清掉分镜上的引用。
+// 不清也能用（下次保存会重建），但留着悬空 ID 会让「已同步到资源」显示一个死链接。
+func (s *ShotStore) ClearPromptResourceRef(projectID, resourceID int64) {
+	if _, err := s.db.Exec(
+		`UPDATE shots SET prompt_resource_id = 0 WHERE project_id = ? AND prompt_resource_id = ?`,
+		projectID, resourceID); err != nil {
+		logServerError("清理提示词资源引用", err)
+	}
+}
+
+// promptResourceName 是资源列表里显示的文件名：一眼能看出属于哪个分镜。
+func promptResourceName(sh Shot) string {
+	base := SanitizeFilename(fmt.Sprintf("提示词-SH%02d %s", sh.Position, sh.Name))
+	base = strings.TrimSuffix(base, path.Ext(base))
+	return base + ".md"
+}
+
+// promptFileContent 是镜像文件正文。英文原文原样保留（生成时直接喂模型），
+// 中文翻译放在后面方便对照阅读；两边都为空时也给个空壳，别生成 0 字节文件。
+func promptFileContent(sh Shot) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "# 提示词 · SH%02d %s\n\n", sh.Position, sh.Name)
+	fmt.Fprintf(&b, "> 类型 %s · 比例 %s\n\n", sh.ShotType, sh.Ratio)
+
+	b.WriteString("## 英文提示词\n\n")
+	if strings.TrimSpace(sh.PromptEN) == "" {
+		b.WriteString("（空）\n")
+	} else {
+		b.WriteString(sh.PromptEN + "\n")
+	}
+
+	b.WriteString("\n## 中文翻译\n\n")
+	if strings.TrimSpace(sh.PromptZH) == "" {
+		b.WriteString("（空）\n")
+	} else {
+		b.WriteString(sh.PromptZH + "\n")
+	}
+	return b.String()
 }
 
 func (s *ShotStore) Delete(projectID, shotID int64) error {
+	// 先记下提示词资源 ID：分镜没了，它那份提示词文本也不该留在资源里当孤儿。
+	var promptResID int64
+	if err := s.db.QueryRow(
+		`SELECT prompt_resource_id FROM shots WHERE project_id = ? AND id = ?`, projectID, shotID,
+	).Scan(&promptResID); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return fmt.Errorf("查询分镜: %w", err)
+	}
+
 	res, err := s.db.Exec(`DELETE FROM shots WHERE project_id = ? AND id = ?`, projectID, shotID)
 	if err != nil {
 		return fmt.Errorf("删除分镜: %w", err)
@@ -321,6 +457,11 @@ func (s *ShotStore) Delete(projectID, shotID int64) error {
 	}
 	if n == 0 {
 		return ErrShotNotFound
+	}
+	if promptResID > 0 && s.res != nil {
+		if _, err := s.res.Delete(projectID, promptResID); err != nil && !errors.Is(err, ErrResourceNotFound) {
+			logServerError("删除分镜提示词资源", err)
+		}
 	}
 	if err := s.compact(projectID); err != nil {
 		return err
@@ -597,7 +738,7 @@ func scanShot(sc scanner) (Shot, error) {
 	var sh Shot
 	var created, updated string
 	if err := sc.Scan(&sh.ID, &sh.ProjectID, &sh.Position, &sh.Name, &sh.ShotType,
-		&sh.Ratio, &sh.DurationSec, &sh.Note, &sh.PromptEN, &sh.PromptZH,
+		&sh.Ratio, &sh.DurationSec, &sh.Note, &sh.PromptEN, &sh.PromptZH, &sh.PromptResourceID,
 		&created, &updated); err != nil {
 		return Shot{}, err
 	}

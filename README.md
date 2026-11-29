@@ -31,7 +31,7 @@ AIVideoJ/                   # ← npm/pnpm 项目根，依赖装在根 node_modu
 │   │   ├── ProjectView.vue      # 项目壳：侧栏子模块导航（概览 / 资源 / 分镜…）
 │   │   ├── ProjectResources.vue # 资源子模块：上传 / 筛选 / 预览 / 删除
 │   │   ├── ProjectShots.vue     # 分镜子模块：网格 / 拖拽排序 / 新建
-│   │   ├── ShotDetail.vue       # 分镜详情页：预览 / 候选 / 中英提示词对照
+│   │   ├── ShotDetail.vue       # 分镜详情页：参数 / 英文原文 / 美化断句 / 中文翻译
 │   │   └── SettingsView.vue     # 设置页：按 #/settings/:section 渲染分区（大模型 / ComfyUI / Agent SKILL / 通用配置）
 │   ├── components/
 │   │   ├── WorkbenchNav.vue     # 工作台左侧边栏（项目 / 大模型 / ComfyUI / Agent SKILL / 通用配置，同级切换）
@@ -300,7 +300,7 @@ curl -X POST http://127.0.0.1:8080/api/projects \
 - `shotCount` / `durationSec` 由分镜表现算：时长优先用主版本候选的真实片长，没有候选或探测不到时回退到分镜的计划时长。
 - 名称长度上限 80 字，描述 200 字，比例只接受 `16:9 / 9:16 / 1:1 / 4:3`，由后端强校验。
 
-分镜字段：`id / projectId / position / name / shotType / ratio / durationSec / note / takes / primaryTakeId / createdAt / updatedAt`。
+分镜字段：`id / projectId / position / name / shotType / ratio / durationSec / note / promptEn / promptZh / promptResourceId / takes / primaryTakeId / createdAt / updatedAt`。
 
 - `position` 从 1 连续排列，即成片顺序；拖拽卡片会整体重排。
 - `shotType` 取 `I2VA / T2VA / Ref2VA`，非法值回落 `T2VA`：I2VA 要挂首帧参考图、T2VA 不需要额外素材、Ref2VA 用参考图锁人物与场景。它只决定生成走哪套模板，不承载画面描述。
@@ -308,6 +308,8 @@ curl -X POST http://127.0.0.1:8080/api/projects \
 - 一个分镜同时只能有一个主版本，由 `takes(shot_id) WHERE is_primary = 1` 的部分唯一索引在库层兜住，不靠应用层自觉。
 - 候选指向资源 ID；资源被删除时候选随外键级联消失，后端会自动给失去主版本的分镜补一条最新的。
 - 这一版候选只能从已有视频资源里挑（例如编辑器截出来的片段）。ComfyUI 生成链路要等工作流模板模块，表里预留了 `seed`。
+- 提示词分 `promptEn`（直接喂模型的英文原文）与 `promptZh`（只给界面读的中文翻译），两者都有就写、都没有就留空。
+- `promptResourceId` 指向一份 `kind=text` 的资源：分镜保存提示词时，后端把中英两份一起写成 `提示词-SH01 <分镜名>.md` 落到 `data/resources/<pid>/`。这份文件**只有一个写入方**（`ShotStore.syncPromptResource`），内容随分镜改名、翻译、改词一起更新；资源页里删了它，下次保存会自动重建，删分镜则连资源一起清掉。
 
 资源字段：`id / projectId / name / kind / ext / mime / size / url / createdAt`，`kind` 为 `video | image | audio | text`。
 
@@ -324,7 +326,7 @@ curl -X POST http://127.0.0.1:8080/api/projects \
 1. **首页项目模块** —— SQLite 存储 + 列表 / 新建 / 编辑 / 删除 / 排序；
 2. **项目内「资源」子模块** —— 视频 / 图片 / 音频 / 文本上传落盘，按类型筛选、在线预览（视频可拖进度条、图片按原比例看大图）、下载、删除；路由 `#/p/<id>/resources`；
 3. **项目内「分镜」子模块** —— 分镜 CRUD、拖拽排序、候选版本管理（挂资源 / 切换主版本 / 移除候选）、计划时长与成片时长统计；路由 `#/p/<id>/shots`；
-   分镜详情是**独立页面**（`#/p/<id>/shots/<sid>`）而不是弹窗：左边主版本预览与候选条，右边参数与添加候选；类型为 `T2VA` 时额外给一块提示词窗口，左栏英文原始提示词（直接喂模型），右栏中文翻译（只读用），两栏独立保存；
+   分镜详情是**独立页面**（`#/p/<id>/shots/<sid>`）而不是弹窗：顶部一条参数卡（类型 / 比例 / 计划时长 / 创建 / 提示词资源）；详情页不再挂候选（T2VA 本来就没有候选，其余类型的成片片段统一在「资源」里管）；类型为 `T2VA` 时下面是提示词三栏流水线 —— 英文原始提示词（可编辑）、英文提示词美化（只读，按英文句号切句、一句一行）与中文翻译（译自美化区文本）。原文与译文都**自动保存**（停止输入 700ms 落库，页面显示保存状态），译文翻完立即入库；
 4. **视频编辑器** —— 资源卡片上的铅笔图标进入，PR 式时间轴（尺标 / 胶片条 / 播放头 / 可拖入出点 / 逐帧步进 / 范围循环），三条产出：截取片段、抽取单帧、提取音频；
 5. **设置分区** —— 首页左侧边栏里「项目 / 大模型 / ComfyUI / Agent SKILL / 通用配置」并列同级，路由 `#/settings/:section`：
    - **大模型**：配置多条 OpenAI 兼容接入（DeepSeek / 通义 / Kimi / 智谱 / OpenAI / Ollama / 自定义中转），支持连通性测试、切换生效配置、带着旧 key 编辑；

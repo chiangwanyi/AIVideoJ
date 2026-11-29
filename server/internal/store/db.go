@@ -95,6 +95,7 @@ func migrate(db *sql.DB) error {
 			note         TEXT    NOT NULL DEFAULT '',
 			prompt_en    TEXT    NOT NULL DEFAULT '',
 			prompt_zh    TEXT    NOT NULL DEFAULT '',
+			prompt_resource_id INTEGER NOT NULL DEFAULT 0,
 			created_at   TEXT    NOT NULL,
 			updated_at   TEXT    NOT NULL
 		)`,
@@ -177,9 +178,11 @@ func migrate(db *sql.DB) error {
 	}
 	// 提示词分中英两列：英文原文直接喂模型，中文翻译只给用户看。
 	// 不复用旧 prompt 列 —— 它的语义不明（历史上存的是中文），拿来做英文原文会污染数据。
+	// prompt_resource_id 指向那份把提示词落成项目资源的文本资源（0 = 还没同步）。
 	for _, c := range []struct{ name, decl string }{
 		{"prompt_en", "TEXT NOT NULL DEFAULT ''"},
 		{"prompt_zh", "TEXT NOT NULL DEFAULT ''"},
+		{"prompt_resource_id", "INTEGER NOT NULL DEFAULT 0"},
 	} {
 		if err := ensureColumn(db, "shots", c.name, c.decl); err != nil {
 			return err

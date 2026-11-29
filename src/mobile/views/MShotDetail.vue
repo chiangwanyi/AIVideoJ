@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { api } from '../../lib/api'
-import { formatDuration, formatRelative } from '../../lib/format'
-import { RATIOS, SHOT_TYPES, SHOT_TYPE_META, type CreateShotInput, type Ratio, type Resource, type Shot, type ShotType, type Skill } from '../../lib/types'
+import { formatRelative } from '../../lib/format'
+import { RATIOS, SHOT_TYPES, SHOT_TYPE_META, type CreateShotInput, type Ratio, type Shot, type ShotType, type Skill } from '../../lib/types'
 import MActionSheet from '../components/MActionSheet.vue'
 import MConfirm from '../components/MConfirm.vue'
 import MSheet from '../components/MSheet.vue'
@@ -11,38 +11,81 @@ const props = defineProps<{ projectId: number; shotId: number; defaultRatio: Rat
 
 const shots = ref<Shot[]>([])
 const shot = ref<Shot | null>(null)
-const videos = ref<Resource[]>([])
 const loading = ref(true)
 const error = ref('')
 const notice = ref('')
-const busy = ref(false)
 
 const backHref = computed(() => `#/m/p/${props.projectId}/shots`)
 
-const prompt = reactive({ en: '', zh: '' })
+/* 提示词草稿：原文 / 译文都自动保存，别让手机上还得找保存按钮 */
+const draft = reactive({ en: '', zh: '' })
+const saved = reactive({ en: '', zh: '' })
 
-function syncPrompt() {
-  prompt.en = shot.value?.promptEn ?? ''
-  prompt.zh = shot.value?.promptZh ?? ''
+type SaveState = 'clean' | 'pending' | 'saving' | 'saved' | 'error'
+const saveState = ref<SaveState>('clean')
+const savedAt = ref('')
+
+function adoptSaved(s: Shot | null) {
+  saved.en = s?.promptEn ?? ''
+  saved.zh = s?.promptZh ?? ''
+  draft.en = saved.en
+  draft.zh = saved.zh
+  saveState.value = 'clean'
 }
 
-const promptDirty = computed(
-  () => !!shot.value && (prompt.en !== shot.value.promptEn || prompt.zh !== shot.value.promptZh),
+const promptDirty = computed(() => draft.en !== saved.en || draft.zh !== saved.zh)
+
+let saveTimer: ReturnType<typeof setTimeout> | null = null
+
+function clearTimer() {
+  if (saveTimer) {
+    clearTimeout(saveTimer)
+    saveTimer = null
+  }
+}
+
+function scheduleSave() {
+  clearTimer()
+  saveState.value = 'pending'
+  saveTimer = setTimeout(() => {
+    saveTimer = null
+    void savePrompt()
+  }, 800)
+}
+
+watch(
+  () => [draft.en, draft.zh],
+  () => {
+    if (!shot.value) return
+    if (!promptDirty.value) {
+      saveState.value = 'clean'
+      return
+    }
+    scheduleSave()
+  },
 )
+
+/** 英文美化：句号后跟空白才切，1.5s / f2.8 这类小数点不会被拆开 */
+const beautified = computed(() => {
+  const raw = draft.en.trim()
+  if (!raw) return []
+  return raw
+    .split(/(?<=\.)\s+/)
+    .map((line) => line.replace(/\s*\n\s*/g, ' ').trim())
+    .filter(Boolean)
+})
+
+const beautifiedText = computed(() => beautified.value.join('\n'))
 
 async function load() {
   loading.value = true
   error.value = ''
   try {
-    const [list, resources] = await Promise.all([
-      api.listShots(props.projectId),
-      api.listResources(props.projectId),
-    ])
+    const list = await api.listShots(props.projectId)
     shots.value = list
     shot.value = list.find((s) => s.id === props.shotId) ?? null
-    videos.value = resources.filter((r) => r.kind === 'video')
     if (!shot.value) error.value = '这个分镜不存在或已被删除'
-    syncPrompt()
+    adoptSaved(shot.value)
   } catch (e) {
     error.value = e instanceof Error ? e.message : String(e)
   } finally {
@@ -54,11 +97,18 @@ onMounted(() => {
   void load()
   void loadTranslateSkill()
 })
-watch(() => props.shotId, load)
+watch(
+  () => props.shotId,
+  async () => {
+    clearTimer()
+    await savePrompt()
+    await load()
+  },
+)
 
 const no = computed(() => (shot.value ? `SH${String(shot.value.position).padStart(2, '0')}` : ''))
-const primary = computed(() => shot.value?.takes.find((t) => t.isPrimary) ?? null)
 const showPrompt = computed(() => shot.value?.shotType === 'T2VA')
+const resourcesHref = computed(() => `#/m/p/${props.projectId}/resources`)
 
 const index = computed(() => shots.value.findIndex((s) => s.id === props.shotId))
 const prevShot = computed(() => (index.value > 0 ? shots.value[index.value - 1] : null))
@@ -66,79 +116,47 @@ const nextShot = computed(() =>
   index.value >= 0 && index.value < shots.value.length - 1 ? shots.value[index.value + 1] : null,
 )
 
-async function run(action: () => Promise<Shot>, okText: string) {
-  busy.value = true
-  error.value = ''
-  try {
-    shot.value = await action()
-    if (!promptDirty.value) syncPrompt()
-    notice.value = okText
-  } catch (e) {
-    error.value = e instanceof Error ? e.message : String(e)
-  } finally {
-    busy.value = false
-  }
-}
-
-/* ---------- 候选 ---------- */
-
-const takeForm = reactive({ resourceId: '', seed: '', note: '' })
-
-const seedError = computed(() =>
-  takeForm.seed.trim() && !/^\d+$/.test(takeForm.seed.trim()) ? '种子只能是非负整数' : '',
-)
-const canAdd = computed(() => !!takeForm.resourceId && !seedError.value)
-
-const availableVideos = computed(() => {
-  const used = new Set(shot.value?.takes.map((t) => t.resourceId) ?? [])
-  return videos.value.filter((v) => !used.has(v.id))
-})
-
-function addTake() {
-  if (!canAdd.value || !shot.value) return
-  const sid = shot.value.id
-  const payload = {
-    resourceId: Number(takeForm.resourceId),
-    seed: takeForm.seed.trim() ? Number(takeForm.seed.trim()) : null,
-    note: takeForm.note.trim(),
-  }
-  void run(async () => {
-    const updated = await api.addShotTake(props.projectId, sid, payload)
-    takeForm.resourceId = ''
-    takeForm.seed = ''
-    takeForm.note = ''
-    return updated
-  }, '已添加候选')
-}
-
-function setPrimary(takeId: number) {
-  const sid = shot.value?.id
-  if (!sid) return
-  void run(() => api.setPrimaryTake(props.projectId, sid, takeId), '已切换主版本')
-}
-
-const removingTake = reactive({ open: false, takeId: 0, name: '' })
-
-function askRemoveTake(takeId: number, name: string) {
-  Object.assign(removingTake, { open: true, takeId, name })
-}
-
-async function confirmRemoveTake() {
-  const sid = shot.value?.id
-  removingTake.open = false
-  if (!sid || !removingTake.takeId) return
-  await run(() => api.deleteShotTake(props.projectId, sid, removingTake.takeId), '已移除候选（资源文件保留）')
-}
-
-/* ---------- 提示词 ---------- */
+/* ---------- 提示词落库 ---------- */
 
 async function savePrompt() {
-  const sid = shot.value?.id
-  if (!sid) return
-  await run(
-    () => api.updateShot(props.projectId, sid, { promptEn: prompt.en, promptZh: prompt.zh }),
-    '提示词已保存',
-  )
+  const cur = shot.value
+  if (!cur || !promptDirty.value) return
+  clearTimer()
+  const payload = { promptEn: draft.en, promptZh: draft.zh }
+  saveState.value = 'saving'
+  try {
+    const updated = await api.updateShot(props.projectId, cur.id, payload)
+    shot.value = updated
+    saved.en = updated.promptEn
+    saved.zh = updated.promptZh
+    // 保存期间又改了：以新输入为准，接着等下一轮
+    if (draft.en === payload.promptEn && draft.zh === payload.promptZh) {
+      draft.en = saved.en
+      draft.zh = saved.zh
+      savedAt.value = new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })
+      saveState.value = 'saved'
+    } else {
+      scheduleSave()
+    }
+  } catch (e) {
+    saveState.value = 'error'
+    error.value = e instanceof Error ? e.message : String(e)
+  }
+}
+
+onBeforeUnmount(() => {
+  clearTimer()
+  void savePrompt()
+})
+
+async function copyBeautified() {
+  if (!beautifiedText.value) return
+  try {
+    await navigator.clipboard.writeText(beautifiedText.value)
+    notice.value = '美化后的英文已复制'
+  } catch {
+    notice.value = '这个浏览器不让写剪贴板'
+  }
 }
 
 /* ---------- 技能翻译 ---------- */
@@ -164,16 +182,18 @@ async function translatePrompt() {
     notice.value = '没扫描到翻译技能，先去「Agent SKILL」确认 skills/ 目录'
     return
   }
-  const src = prompt.en.trim()
+  const src = beautifiedText.value
   if (!src) {
-    notice.value = '英文提示词是空的'
+    notice.value = '英文提示词是空的，没东西可翻'
     return
   }
   translating.value = true
   try {
     const res = await api.runSkill(translateSkill.value.id, src)
-    prompt.zh = res.text
-    notice.value = '译文已填入中文框，确认后点保存'
+    draft.zh = res.text
+    // 译文直接落库，手机上不用再找保存按钮
+    await savePrompt()
+    notice.value = `译文已保存（${res.model} · ${res.latencyMs}ms）`
   } catch (e) {
     notice.value = e instanceof Error ? e.message : String(e)
   } finally {
@@ -243,7 +263,6 @@ async function submitEdit() {
   try {
     shot.value = await api.updateShot(props.projectId, sid, payload)
     form.open = false
-    if (!promptDirty.value) syncPrompt()
     notice.value = '分镜参数已更新'
   } catch (e) {
     form.error = e instanceof Error ? e.message : String(e)
@@ -259,7 +278,9 @@ async function confirmRemove() {
   if (!sid) return
   removing.busy = true
   removing.error = ''
+  clearTimer()
   try {
+    await savePrompt()
     await api.deleteShot(props.projectId, sid)
     location.hash = backHref.value
   } catch (e) {
@@ -271,7 +292,7 @@ async function confirmRemove() {
 const headerMenu = reactive({ open: false })
 const headerActions = [
   { key: 'edit', label: '编辑分镜', hint: '名称、类型、比例、计划时长、备注' },
-  { key: 'remove', label: '删除分镜', hint: '候选记录一并删除，视频文件保留在资源里', danger: true },
+  { key: 'remove', label: '删除分镜', hint: '提示词资源一并清掉，视频文件保留在资源里', danger: true },
 ]
 
 function pickHeader(key: string) {
@@ -325,62 +346,6 @@ function pickHeader(key: string) {
     <div v-if="loading" class="h-44 animate-pulse rounded-2xl border border-line bg-panel/50" />
 
     <template v-else-if="shot">
-      <!-- 主版本 -->
-      <div class="overflow-hidden rounded-2xl border border-line bg-black">
-        <video
-          v-if="primary"
-          :key="primary.id"
-          :src="primary.url"
-          controls
-          preload="metadata"
-          playsinline
-          class="max-h-[52vh] w-full bg-black object-contain"
-        />
-        <div v-else class="grid aspect-video place-content-center justify-items-center gap-1 px-6 text-center">
-          <p class="text-[12.5px] text-fg-muted">这个分镜还没有候选</p>
-          <p class="text-[11px] text-fg-subtle">从下方挑一条视频资源挂进来</p>
-        </div>
-      </div>
-
-      <div v-if="shot.takes.length" class="flex flex-col gap-1.5">
-        <p class="text-[10.5px] text-fg-subtle">
-          候选 {{ shot.takes.length }} 个，点缩略图切换主版本；× 只移除候选，不删资源文件
-        </p>
-        <div class="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
-          <div v-for="(t, i) in shot.takes" :key="t.id" class="relative shrink-0">
-            <button
-              type="button"
-              class="block h-[56px] w-[92px] overflow-hidden rounded-lg border-2 bg-canvas"
-              :class="t.isPrimary ? 'border-violet-500' : 'border-line'"
-              :title="`候选 ${i + 1}：${t.resourceName}`"
-              @click="!t.isPrimary && setPrimary(t.id)"
-            >
-              <video
-                :src="`${t.url}#t=0.1`"
-                preload="metadata"
-                muted
-                playsinline
-                draggable="false"
-                class="pointer-events-none size-full object-cover"
-              />
-              <span class="absolute bottom-1 left-1 rounded bg-black/65 px-1 font-mono text-[9px] text-white/85">
-                {{ i + 1 }}{{ t.isPrimary ? ' · 主' : '' }}
-              </span>
-            </button>
-            <button
-              type="button"
-              class="absolute -right-1.5 -top-1.5 grid size-6 place-items-center rounded-full border border-line-strong bg-raised text-fg-body active:bg-rose-600 active:text-white"
-              aria-label="移除候选"
-              @click="askRemoveTake(t.id, t.resourceName)"
-            >
-              <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
-                <path d="M6 6l12 12M18 6L6 18" />
-              </svg>
-            </button>
-          </div>
-        </div>
-      </div>
-
       <!-- 参数 -->
       <dl class="grid grid-cols-[76px_1fr] gap-x-2 gap-y-2.5 rounded-2xl border border-line bg-panel/60 px-3.5 py-3 text-[12px]">
         <dt class="text-fg-subtle">类型</dt>
@@ -393,141 +358,113 @@ function pickHeader(key: string) {
         <dt class="text-fg-subtle">计划时长</dt>
         <dd class="font-mono text-fg-body">
           {{ shot.durationSec > 0 ? `${Number(shot.durationSec.toFixed(1))}s` : '—' }}
-          <span v-if="primary" class="ml-1 text-fg-subtle">（主版本 {{ formatDuration(Math.round(primary.durationSec)) }}）</span>
         </dd>
-        <dt class="text-fg-subtle">主版本</dt>
-        <dd class="min-w-0 text-fg-body">
-          <span v-if="primary" class="block truncate">{{ primary.resourceName }}</span>
-          <span v-else>未选择</span>
-        </dd>
-        <dt class="text-fg-subtle">种子</dt>
-        <dd class="font-mono text-fg-body">{{ primary?.seed ?? '—' }}</dd>
         <dt class="text-fg-subtle">创建</dt>
         <dd class="text-fg-muted">{{ formatRelative(shot.createdAt) }}</dd>
+        <template v-if="showPrompt">
+          <dt class="text-fg-subtle">提示词</dt>
+          <dd class="min-w-0">
+            <a v-if="shot.promptResourceId" :href="resourcesHref" class="text-brand">已存为文本资源</a>
+            <a v-else :href="resourcesHref" class="text-fg-subtle">还没同步</a>
+          </dd>
+        </template>
       </dl>
+
+      <p v-if="!showPrompt" class="rounded-2xl border border-line bg-panel/40 px-3.5 py-2.5 text-[11.5px] leading-relaxed text-fg-subtle">
+        这个类型不在详情页挂候选；成片片段统一在
+        <a :href="resourcesHref" class="text-brand">资源</a> 里管理。
+      </p>
 
       <div v-if="shot.note" class="rounded-2xl border border-line bg-canvas/50 px-3.5 py-3">
         <p class="text-[10.5px] text-fg-subtle">备注</p>
         <p class="mt-1 whitespace-pre-wrap break-words text-[12.5px] leading-relaxed text-fg-body">{{ shot.note }}</p>
       </div>
 
-      <!-- 添加候选 -->
-      <div class="rounded-2xl border border-violet-500/20 bg-violet-500/[0.05] px-3.5 py-3">
-        <p class="text-[13px] text-fg">添加候选</p>
-        <p class="mt-0.5 text-[11px] leading-relaxed text-fg-subtle">
-          从项目已有的视频里挑一条；生成链路要等工作流模块，现在先用编辑器截好的片段
-        </p>
-
-        <template v-if="availableVideos.length">
-          <select
-            v-model="takeForm.resourceId"
-            class="mt-2.5 h-11 w-full rounded-xl border border-line bg-canvas px-2.5 text-[15px] text-fg outline-none focus:border-violet-500/60"
+      <!-- 提示词（仅 T2VA）：原文 → 美化 → 译文 -->
+      <section v-if="showPrompt" class="overflow-hidden rounded-2xl border border-line bg-panel/50">
+        <div class="flex flex-wrap items-center gap-2 border-b border-line px-3.5 py-2.5">
+          <h2 class="text-[13px] font-medium text-fg">提示词</h2>
+          <span class="font-mono text-[10px] text-fg-faint">
+            <template v-if="saveState === 'saving'">保存中…</template>
+            <template v-else-if="saveState === 'pending'">待保存…</template>
+            <template v-else-if="saveState === 'saved'">已保存{{ savedAt ? ` · ${savedAt}` : '' }}</template>
+            <template v-else-if="saveState === 'error'">保存失败</template>
+          </span>
+          <button
+            v-if="saveState === 'error'"
+            type="button"
+            class="text-[11px] text-danger underline"
+            @click="savePrompt"
           >
-            <option value="">选择视频资源…</option>
-            <option v-for="v in availableVideos" :key="v.id" :value="String(v.id)">{{ v.name }}</option>
-          </select>
-
-          <div class="mt-2 flex gap-2">
-            <input
-              v-model="takeForm.seed"
-              type="text"
-              inputmode="numeric"
-              placeholder="种子（可选）"
-              class="h-11 min-w-0 flex-1 rounded-xl border border-line bg-canvas px-2.5 text-[16px] text-fg outline-none placeholder:text-fg-subtle focus:border-violet-500/60"
-            />
-            <input
-              v-model="takeForm.note"
-              type="text"
-              maxlength="500"
-              placeholder="备注（可选）"
-              class="h-11 min-w-0 flex-[1.3] rounded-xl border border-line bg-canvas px-2.5 text-[16px] text-fg outline-none placeholder:text-fg-subtle focus:border-violet-500/60"
-            />
-          </div>
-
-          <p v-if="seedError" class="mt-1.5 text-[11px] text-danger">{{ seedError }}</p>
-
+            重试
+          </button>
           <button
             type="button"
-            :disabled="busy || !canAdd"
-            class="mt-2.5 h-11 w-full rounded-xl bg-violet-600 text-[14px] font-medium text-white active:bg-violet-500 disabled:bg-raised disabled:text-fg-subtle"
-            @click="addTake"
+            :disabled="translating || !beautified.length"
+            class="ml-auto h-8 rounded-lg border border-violet-500/35 bg-violet-500/[0.08] px-2.5 text-[12px] text-brand active:bg-violet-500/[0.16] disabled:opacity-40"
+            @click="translatePrompt"
           >
-            {{ busy ? '处理中…' : '添加为候选' }}
+            {{ translating ? '翻译中…' : '译成中文' }}
           </button>
-        </template>
-
-        <p v-else-if="videos.length" class="mt-2 text-[11.5px] text-fg-muted">
-          项目里的视频都已经挂成这个分镜的候选了。
-        </p>
-        <a
-          v-else
-          :href="`#/m/p/${projectId}/resources`"
-          class="mt-2 inline-flex h-10 items-center rounded-xl border border-line px-3 text-[12.5px] text-fg-body active:bg-soft"
-        >
-          先去资源里上传视频
-        </a>
-      </div>
-
-      <!-- 提示词（仅 T2VA） -->
-      <section v-if="showPrompt" class="overflow-hidden rounded-2xl border border-line bg-panel/50">
-        <div class="flex items-center gap-2 border-b border-line px-3.5 py-2.5">
-          <h2 class="text-[13px] font-medium text-fg">提示词</h2>
-          <div class="ml-auto flex gap-1.5">
-            <button
-              type="button"
-              :disabled="translating || !prompt.en.trim()"
-              class="h-8 rounded-lg border border-violet-500/35 bg-violet-500/[0.08] px-2.5 text-[12px] text-brand active:bg-violet-500/[0.16] disabled:opacity-40"
-              @click="translatePrompt"
-            >
-              {{ translating ? '翻译中…' : '译成中文' }}
-            </button>
-            <button
-              type="button"
-              :disabled="!promptDirty"
-              class="h-8 rounded-lg border border-line px-2.5 text-[12px] text-fg-body active:bg-soft disabled:opacity-40"
-              @click="syncPrompt"
-            >
-              还原
-            </button>
-            <button
-              type="button"
-              :disabled="busy || !promptDirty"
-              class="h-8 rounded-lg bg-violet-600 px-3 text-[12px] font-medium text-white active:bg-violet-500 disabled:bg-raised disabled:text-fg-subtle"
-              @click="savePrompt"
-            >
-              {{ busy ? '保存中…' : '保存' }}
-            </button>
-          </div>
         </div>
 
         <div class="flex flex-col gap-3 px-3.5 py-3">
           <label class="block">
             <span class="flex items-baseline gap-1.5 text-[11px] text-fg-subtle">
-              英文原始提示词（直接喂模型）
-              <span class="ml-auto font-mono text-[10px] text-fg-faint">{{ prompt.en.length }}/4000</span>
+              英文原始提示词
+              <span class="text-fg-faint">· 直接喂模型</span>
+              <span class="ml-auto font-mono text-[10px] text-fg-faint">{{ draft.en.length }}/4000</span>
             </span>
             <textarea
-              v-model="prompt.en"
+              v-model="draft.en"
               spellcheck="false"
               maxlength="4000"
-              placeholder="The camera slowly pushes in on a rain-soaked alley at night..."
+              placeholder="The camera slowly pushes in on a rain-soaked alley at night. Neon signs flicker above puddles."
               class="mt-1.5 h-40 w-full resize-y rounded-xl border border-line bg-canvas/80 px-2.5 py-2 text-[13px] leading-relaxed text-fg outline-none placeholder:text-fg-subtle focus:border-violet-500/60"
             />
           </label>
 
+          <div class="block">
+            <div class="flex items-baseline gap-1.5 text-[11px] text-fg-subtle">
+              <span>英文提示词美化</span>
+              <span class="text-fg-faint">· 按 . 切句</span>
+              <span class="ml-auto font-mono text-[10px] text-fg-faint">{{ beautified.length }} 句</span>
+              <button
+                type="button"
+                :disabled="!beautified.length"
+                class="text-[10.5px] text-brand disabled:opacity-40"
+                @click="copyBeautified"
+              >
+                复制
+              </button>
+            </div>
+            <div class="mt-1.5 max-h-[240px] overflow-y-auto rounded-xl border border-line bg-canvas/60 px-2.5 py-2">
+              <ol v-if="beautified.length" class="space-y-1.5">
+                <li v-for="(line, i) in beautified" :key="i" class="flex gap-2">
+                  <span class="w-4 shrink-0 select-none text-right font-mono text-[10px] leading-[19px] text-fg-faint">
+                    {{ i + 1 }}
+                  </span>
+                  <span class="min-w-0 break-words font-mono text-[12.5px] leading-relaxed text-fg-body">{{ line }}</span>
+                </li>
+              </ol>
+              <p v-else class="py-1.5 text-[11.5px] text-fg-subtle">上面填了英文原文，这里会按句号自动断行。</p>
+            </div>
+          </div>
+
           <label class="block">
             <span class="flex items-baseline gap-1.5 text-[11px] text-fg-subtle">
-              中文翻译（只给界面读）
-              <span class="ml-auto font-mono text-[10px] text-fg-faint">{{ prompt.zh.length }}/4000</span>
+              中文翻译
+              <span class="text-fg-faint">· 译自上面 {{ beautified.length }} 句</span>
+              <span class="ml-auto font-mono text-[10px] text-fg-faint">{{ draft.zh.length }}/4000</span>
             </span>
             <textarea
-              v-model="prompt.zh"
+              v-model="draft.zh"
               maxlength="4000"
               placeholder="镜头缓慢推近，雨夜的小巷……"
               class="mt-1.5 h-32 w-full resize-y rounded-xl border border-line bg-canvas/80 px-2.5 py-2 text-[13px] leading-relaxed text-fg outline-none placeholder:text-fg-subtle focus:border-violet-500/60"
             />
           </label>
-          <p class="text-[10.5px] leading-relaxed text-fg-subtle">两者不会互相改写，保存时一起提交。</p>
+          <p class="text-[10.5px] leading-relaxed text-fg-subtle">原文和译文都会自动保存，提示词同时镜像成项目里的一条文本资源。</p>
         </div>
       </section>
 
@@ -656,20 +593,9 @@ function pickHeader(key: string) {
     </MSheet>
 
     <MConfirm
-      :open="removingTake.open"
-      title="移除候选"
-      :message="`把「${removingTake.name}」从这个分镜的候选里移除；视频文件仍保留在资源里。`"
-      confirm-text="移除"
-      danger
-      :busy="busy"
-      @close="removingTake.open = false"
-      @confirm="confirmRemoveTake"
-    />
-
-    <MConfirm
       :open="removing.open"
       title="删除分镜"
-      :message="`「${shot?.name ?? ''}」及其 ${shot?.takes.length ?? 0} 条候选记录会被删除；视频文件仍保留在资源里。${removing.error ? `（${removing.error}）` : ''}`"
+      :message="`「${shot?.name ?? ''}」会被删除，它同步出来的提示词资源也一并清掉；视频文件仍保留在资源里。${removing.error ? `（${removing.error}）` : ''}`"
       confirm-text="删除"
       danger
       :busy="removing.busy"

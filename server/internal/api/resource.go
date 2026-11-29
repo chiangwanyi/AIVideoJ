@@ -288,6 +288,8 @@ func (s *Server) deleteResource(w http.ResponseWriter, r *http.Request) {
 	}
 	// 引用这条资源的分镜候选已随外键级联删除，补一下各分镜的主版本。
 	s.shots.Reconcile(pid)
+	// 删掉的要是某个分镜的提示词镜像，顺手清掉那条分镜上的引用。
+	s.shots.ClearPromptResourceRef(pid, rid)
 	w.WriteHeader(http.StatusNoContent)
 }
 

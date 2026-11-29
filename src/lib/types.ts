@@ -135,6 +135,8 @@ export interface Shot {
   promptEn: string
   /** 中文翻译：只给界面读，不参与生成 */
   promptZh: string
+  /** 提示词同步出来的项目资源 ID（文本资源），0 表示还没同步 */
+  promptResourceId: number
   takes: ShotTake[]
   /** 0 表示还没有主版本 */
   primaryTakeId: number

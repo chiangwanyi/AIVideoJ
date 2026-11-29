@@ -213,6 +213,17 @@ func (s *ResourceStore) Create(projectID int64, name, kind, ext, mime, stored st
 	return s.Get(projectID, id)
 }
 
+// RenameAndResize 改展示名与体积。提示词镜像内容变了、分镜改名了都要调它，
+// 磁盘上的 stored_name 不动 —— 文件名只是内部标识，改它要连带搬文件，不值当。
+func (s *ResourceStore) RenameAndResize(projectID, id int64, name string, size int64) error {
+	if _, err := s.db.Exec(
+		`UPDATE resources SET name = ?, size = ? WHERE project_id = ? AND id = ?`,
+		name, size, projectID, id); err != nil {
+		return fmt.Errorf("更新资源信息: %w", err)
+	}
+	return nil
+}
+
 // delete 删记录顺带删文件。文件删不掉不算失败 —— 记录已经没了，
 // 留个孤儿文件比让用户对着「删不掉」的列表强。
 func (s *ResourceStore) Delete(projectID, id int64) (Resource, error) {

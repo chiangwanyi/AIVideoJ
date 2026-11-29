@@ -105,10 +105,12 @@ func Start(cfg Config) (*App, error) {
 	skills := skill.NewRegistry(skillDirs(cfg))
 	log.Printf("技能目录: %s", skills.Dir())
 
+	resources := store.NewResourceStore(db, resDir)
+
 	handler := api.New(api.Options{
 		Projects:  store.NewProjectStore(db),
-		Resources: store.NewResourceStore(db, resDir),
-		Shots:     store.NewShotStore(db),
+		Resources: resources,
+		Shots:     store.NewShotStore(db, resources),
 		LLM:       store.NewLlmStore(db),
 		LLMCalls:  store.NewLlmCallStore(db),
 		Skills:    skills,
