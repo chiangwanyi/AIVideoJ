@@ -4,7 +4,10 @@
 // Handler 只负责「校验输入 → 调下层 → 写响应」，这样换传输方式或换存储都不牵一发动全身。
 package api
 
-import "aivideoj/server/internal/store"
+import (
+	"aivideoj/server/internal/skill"
+	"aivideoj/server/internal/store"
+)
 
 // Server 是一组 handler 的依赖集合。字段全部私有，外部只能通过 New 构造，
 // 免得有人半路塞一个零值 store 进来。
@@ -13,6 +16,7 @@ type Server struct {
 	resources *store.ResourceStore
 	shots     *store.ShotStore
 	llm       *store.LlmStore
+	skills    *skill.Registry
 
 	jobs  *jobStore  // ffmpeg 编辑任务（内存态，过期即清）
 	tasks *taskStore // 早期演示用的内存任务，等 ComfyUI 接入后删除
@@ -25,14 +29,20 @@ type Options struct {
 	Resources *store.ResourceStore
 	Shots     *store.ShotStore
 	LLM       *store.LlmStore
+	Skills    *skill.Registry
 }
 
 func New(o Options) *Server {
+	skills := o.Skills
+	if skills == nil {
+		skills = skill.NewRegistry(nil)
+	}
 	return &Server{
 		projects:  o.Projects,
 		resources: o.Resources,
 		shots:     o.Shots,
 		llm:       o.LLM,
+		skills:    skills,
 		jobs:      newJobStore(),
 		tasks:     newTaskStore(),
 	}

@@ -2,7 +2,7 @@
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { api } from '../../lib/api'
 import { formatDuration, formatRelative } from '../../lib/format'
-import { RATIOS, SHOT_TYPES, SHOT_TYPE_META, type CreateShotInput, type Ratio, type Resource, type Shot, type ShotType } from '../../lib/types'
+import { RATIOS, SHOT_TYPES, SHOT_TYPE_META, type CreateShotInput, type Ratio, type Resource, type Shot, type ShotType, type Skill } from '../../lib/types'
 import MActionSheet from '../components/MActionSheet.vue'
 import MConfirm from '../components/MConfirm.vue'
 import MSheet from '../components/MSheet.vue'
@@ -50,7 +50,10 @@ async function load() {
   }
 }
 
-onMounted(load)
+onMounted(() => {
+  void load()
+  void loadTranslateSkill()
+})
 watch(() => props.shotId, load)
 
 const no = computed(() => (shot.value ? `SH${String(shot.value.position).padStart(2, '0')}` : ''))
@@ -136,6 +139,46 @@ async function savePrompt() {
     () => api.updateShot(props.projectId, sid, { promptEn: prompt.en, promptZh: prompt.zh }),
     '提示词已保存',
   )
+}
+
+/* ---------- 技能翻译 ---------- */
+
+const TRANSLATE_TAG = 'prompt-translate-zh'
+const translateSkill = ref<Skill | null>(null)
+const translating = ref(false)
+
+async function loadTranslateSkill() {
+  try {
+    const { items } = await api.listSkills()
+    translateSkill.value =
+      items.find((s) => s.tags.includes(TRANSLATE_TAG)) ??
+      items.find((s) => s.id === 'h3-prompt-zh') ??
+      null
+  } catch {
+    translateSkill.value = null
+  }
+}
+
+async function translatePrompt() {
+  if (!translateSkill.value) {
+    notice.value = '没扫描到翻译技能，先去「Agent SKILL」确认 skills/ 目录'
+    return
+  }
+  const src = prompt.en.trim()
+  if (!src) {
+    notice.value = '英文提示词是空的'
+    return
+  }
+  translating.value = true
+  try {
+    const res = await api.runSkill(translateSkill.value.id, src)
+    prompt.zh = res.text
+    notice.value = '译文已填入中文框，确认后点保存'
+  } catch (e) {
+    notice.value = e instanceof Error ? e.message : String(e)
+  } finally {
+    translating.value = false
+  }
 }
 
 /* ---------- 编辑 / 删除 ---------- */
@@ -430,6 +473,14 @@ function pickHeader(key: string) {
         <div class="flex items-center gap-2 border-b border-line px-3.5 py-2.5">
           <h2 class="text-[13px] font-medium text-fg">提示词</h2>
           <div class="ml-auto flex gap-1.5">
+            <button
+              type="button"
+              :disabled="translating || !prompt.en.trim()"
+              class="h-8 rounded-lg border border-violet-500/35 bg-violet-500/[0.08] px-2.5 text-[12px] text-brand active:bg-violet-500/[0.16] disabled:opacity-40"
+              @click="translatePrompt"
+            >
+              {{ translating ? '翻译中…' : '译成中文' }}
+            </button>
             <button
               type="button"
               :disabled="!promptDirty"

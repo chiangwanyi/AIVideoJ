@@ -180,14 +180,27 @@ func chatEndpoint(baseURL string) string {
 	return b + "/chat/completions"
 }
 
+// chatMessage 是 chat/completions 的最小消息结构。
+type chatMessage struct {
+	Role    string `json:"role"`
+	Content string `json:"content"`
+}
+
 // chatPing 发一次最小 chat completion，只用来验证「地址 + key + 模型名」这条路通不通。
-// 非 2xx 时把上游的 error.message 带出来，比「状态码 401」有用得多。
 func chatPing(endpoint, apiKey, model string, timeout time.Duration) (string, error) {
+	reply, err := chatComplete(endpoint, apiKey, model,
+		[]chatMessage{{Role: "user", Content: "ping，只回一个词"}}, 0, 16, timeout)
+	return truncate(reply, 120), err
+}
+
+// chatComplete 跑一次完整的 chat completion 并返回首条消息正文。
+// 非 2xx 时把上游的 error.message 带出来，比「状态码 401」有用得多。
+func chatComplete(endpoint, apiKey, model string, messages []chatMessage, temperature float64, maxTokens int, timeout time.Duration) (string, error) {
 	payload, err := json.Marshal(map[string]any{
 		"model":       model,
-		"messages":    []map[string]string{{"role": "user", "content": "ping，只回一个词"}},
-		"max_tokens":  16,
-		"temperature": 0,
+		"messages":    messages,
+		"max_tokens":  maxTokens,
+		"temperature": temperature,
 		"stream":      false,
 	})
 	if err != nil {
@@ -244,7 +257,7 @@ func chatPing(endpoint, apiKey, model string, timeout time.Duration) (string, er
 	if len(out.Choices) == 0 {
 		return "", errors.New("响应里没有 choices，可能不是 chat/completions 接口")
 	}
-	return truncate(strings.TrimSpace(out.Choices[0].Message.Content), 120), nil
+	return strings.TrimSpace(out.Choices[0].Message.Content), nil
 }
 
 func truncate(s string, n int) string {

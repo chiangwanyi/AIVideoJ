@@ -8,7 +8,7 @@ import { providerLabel } from '../lib/llm'
 import { formatRelative } from '../lib/format'
 import { toast } from '../lib/toast'
 import { SETTINGS_SECTIONS, rememberSection, type SettingsSection } from '../lib/nav'
-import type { LlmConfig, LlmConfigInput, LlmTestResult } from '../lib/types'
+import type { LlmConfig, LlmConfigInput, LlmTestResult, Skill } from '../lib/types'
 
 /* 分区由路由决定，侧边栏和标题都跟着它走 */
 const props = defineProps<{ section: SettingsSection }>()
@@ -35,6 +35,7 @@ async function load() {
 onMounted(() => {
   rememberSection(props.section)
   if (props.section === 'llm') load()
+  if (props.section === 'skill') loadSkills()
 })
 
 watch(
@@ -42,6 +43,7 @@ watch(
   (s) => {
     rememberSection(s)
     if (s === 'llm') load()
+    if (s === 'skill') loadSkills()
   },
 )
 
@@ -155,13 +157,42 @@ async function confirmDelete() {
   }
 }
 
+/* ---------- 技能 ---------- */
+const skills = ref<Skill[]>([])
+const skillDir = ref('')
+const skillLoading = ref(false)
+/** 展开的技能 id → 正文；没展开就没有 key */
+const expanded = reactive<Record<string, string>>({})
+
+async function loadSkills() {
+  skillLoading.value = true
+  try {
+    const res = await api.listSkills()
+    skills.value = res.items
+    skillDir.value = res.dir
+  } catch (e) {
+    toast(e instanceof Error ? e.message : String(e), 'error', { label: '重试', run: loadSkills })
+  } finally {
+    skillLoading.value = false
+  }
+}
+
+async function toggleSkill(s: Skill) {
+  if (s.id in expanded) {
+    delete expanded[s.id]
+    return
+  }
+  expanded[s.id] = '加载中…'
+  try {
+    expanded[s.id] = (await api.getSkill(s.id)).body || '（这个 SKILL.md 没有正文）'
+  } catch (e) {
+    delete expanded[s.id]
+    toast(e instanceof Error ? e.message : String(e), 'error')
+  }
+}
+
 /* ---------- 占位分区的规划条目 ---------- */
 const plans = {
-  skill: [
-    { name: '技能清单', note: '扫描技能目录，列出每个 SKILL.md 的名称与触发说明' },
-    { name: '启用 / 停用', note: '按项目决定哪些技能参与提示词生成，停用的不出现在调用链里' },
-    { name: '内容查看', note: '就地查看 SKILL.md 正文与引用资源，不跳编辑器' },
-  ],
   comfyui: [
     { name: '服务地址', note: '局域网或远程 ComfyUI 地址，例如 http://127.0.0.1:8188' },
     { name: '工作流模板', note: 'API JSON 导入、字段映射与默认参数' },
@@ -337,18 +368,77 @@ const plans = {
 
       <!-- Agent SKILL -->
       <section v-else-if="section === 'skill'">
-        <p class="flex items-baseline gap-2 text-[12px] leading-relaxed text-fg-subtle">
-          <span class="shrink-0 rounded bg-amber-500/15 px-1.5 py-px text-[10px] text-warning">待接入</span>
-          技能目录里的 SKILL.md 决定提示词怎么写、分镜怎么拆。这一块还没接后端，下面是要做的内容。
-        </p>
-        <ul class="mt-4 space-y-2.5">
-          <li
-            v-for="p in plans.skill"
-            :key="p.name"
-            class="rounded-xl border border-dashed border-line bg-panel/25 px-4 py-3"
+        <div class="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+          <p class="text-[12px] leading-relaxed text-fg-subtle">
+            技能目录里的 SKILL.md 就是系统提示词，正文会在调用时原样喂给「大模型」里生效的配置。
+            改 SKILL.md 不用重启，刷新这一页即可。
+          </p>
+          <button
+            type="button"
+            :disabled="skillLoading"
+            class="ml-auto h-[26px] shrink-0 rounded-md border border-line bg-canvas px-2.5 text-[11.5px] text-fg-body transition hover:border-line-strong hover:text-fg disabled:text-fg-subtle"
+            @click="loadSkills"
           >
-            <p class="text-[12.5px] font-medium text-fg-body">{{ p.name }}</p>
-            <p class="mt-0.5 text-[11.5px] leading-relaxed text-fg-subtle">{{ p.note }}</p>
+            {{ skillLoading ? '扫描中…' : '重新扫描' }}
+          </button>
+        </div>
+        <p class="mt-1.5 text-[10.5px] text-fg-subtle">
+          扫描目录
+          <code class="font-mono text-[10px] text-fg-muted">{{ skillDir || '（未找到 skills/ 目录）' }}</code>
+        </p>
+
+        <div v-if="skillLoading && !skills.length" class="mt-4 h-20 animate-pulse rounded-xl border border-line bg-panel/50" />
+
+        <div
+          v-else-if="!skills.length"
+          class="mt-4 rounded-xl border border-dashed border-line bg-panel/30 px-5 py-8 text-center"
+        >
+          <p class="text-[13px] text-fg-body">没扫描到技能</p>
+          <p class="mx-auto mt-1.5 max-w-[420px] text-[11.5px] leading-relaxed text-fg-subtle">
+            在项目根的 <code class="font-mono text-[10.5px]">skills/&lt;id&gt;/SKILL.md</code> 放一个带 frontmatter
+            （name / description）的 Markdown，然后点「重新扫描」。
+          </p>
+        </div>
+
+        <ul v-else class="mt-4 space-y-2.5">
+          <li
+            v-for="s in skills"
+            :key="s.id"
+            class="rounded-xl border border-line bg-panel/40 px-4 py-3.5"
+          >
+            <div class="flex flex-wrap items-start gap-x-3 gap-y-1.5">
+              <div class="min-w-0 flex-1">
+                <p class="flex items-center gap-2 text-[13px] font-medium text-fg">
+                  <span class="truncate">{{ s.title }}</span>
+                  <span class="shrink-0 rounded bg-raised px-1.5 py-px font-mono text-[10px] font-normal text-fg-subtle">
+                    {{ s.id }}
+                  </span>
+                </p>
+                <p class="mt-1 text-[11.5px] leading-relaxed text-fg-subtle">{{ s.description || '没有 description' }}</p>
+                <p class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[10.5px] text-fg-subtle">
+                  <span
+                    v-for="t in s.tags"
+                    :key="t"
+                    class="rounded bg-violet-500/12 px-1.5 py-px text-[10px] text-brand"
+                  >
+                    {{ t }}
+                  </span>
+                  <span class="truncate font-mono text-[10px] text-fg-faint">{{ s.path }}</span>
+                  <span class="text-fg-faint">· 更新于 {{ formatRelative(s.updatedAt) }}</span>
+                </p>
+              </div>
+              <button
+                type="button"
+                class="h-[27px] shrink-0 rounded-lg border border-line bg-canvas px-2.5 text-[11.5px] text-fg-body transition hover:border-line-strong hover:text-fg"
+                @click="toggleSkill(s)"
+              >
+                {{ s.id in expanded ? '收起' : '查看正文' }}
+              </button>
+            </div>
+            <pre
+              v-if="s.id in expanded"
+              class="mt-2.5 max-h-[320px] overflow-auto whitespace-pre-wrap break-words rounded-lg border border-line bg-canvas/70 px-3 py-2 font-mono text-[11px] leading-relaxed text-fg-muted"
+            >{{ expanded[s.id] }}</pre>
           </li>
         </ul>
       </section>

@@ -12,10 +12,12 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
 	"aivideoj/server/internal/api"
+	"aivideoj/server/internal/skill"
 	"aivideoj/server/internal/store"
 )
 
@@ -34,6 +36,8 @@ type Config struct {
 	// DistDirs 前端构建产物候选目录，按顺序取第一个存在的。空则不托管前端——
 	// 嵌入式场景下前端在 APK 里，由 WebView 自己加载，Go 只管 /api。
 	DistDirs []string
+	// SkillsDir 技能根目录（内含 <id>/SKILL.md）。空则按 candidates 顺序探测。
+	SkillsDir string
 }
 
 // App 是一个已经跑起来的后端实例。嵌入式场景只关心 Addr 和 Close。
@@ -98,11 +102,15 @@ func Start(cfg Config) (*App, error) {
 	}
 	log.Printf("资源目录: %s", resDir)
 
+	skills := skill.NewRegistry(skillDirs(cfg))
+	log.Printf("技能目录: %s", skills.Dir())
+
 	handler := api.New(api.Options{
 		Projects:  store.NewProjectStore(db),
 		Resources: store.NewResourceStore(db, resDir),
 		Shots:     store.NewShotStore(db),
 		LLM:       store.NewLlmStore(db),
+		Skills:    skills,
 	}).Handler(cfg.DistDirs)
 
 	ln, err := net.Listen("tcp", addr)
@@ -127,4 +135,22 @@ func Start(cfg Config) (*App, error) {
 
 	log.Printf("AIVideoJ server listening on http://%s", out.Addr())
 	return out, nil
+}
+
+// skillDirs 给技能目录排候选。cwd 不确定（dev 时是 server/，装完后可能是任意目录），
+// 所以除了 cwd 下的 skills/，还从数据库位置倒推项目根——data/aivideoj.db → <root>/skills。
+func skillDirs(cfg Config) []string {
+	out := make([]string, 0, 4)
+	if p := strings.TrimSpace(cfg.SkillsDir); p != "" {
+		out = append(out, p)
+	}
+	if p := strings.TrimSpace(os.Getenv("AIVIDEOJ_SKILLS")); p != "" {
+		out = append(out, p)
+	}
+	out = append(out, "skills", "../skills")
+	if abs, err := filepath.Abs(cfg.DBPath); err == nil {
+		root := filepath.Dir(filepath.Dir(abs))
+		out = append(out, filepath.Join(root, "skills"))
+	}
+	return out
 }

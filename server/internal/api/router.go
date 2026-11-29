@@ -63,6 +63,11 @@ func (s *Server) routes(distDirs []string) *http.ServeMux {
 	mux.HandleFunc("POST /api/llm/configs/{lid}/activate", s.activateLlmConfig)
 	mux.HandleFunc("POST /api/llm/configs/{lid}/test", s.testLlmConfig)
 
+	// 技能：SKILL.md 当系统提示词，用生效的模型配置跑一次
+	mux.HandleFunc("GET /api/skills", s.listSkills)
+	mux.HandleFunc("GET /api/skills/{sid}", s.getSkill)
+	mux.HandleFunc("POST /api/skills/{sid}/run", s.runSkill)
+
 	// 生产模式下（前端已 build）由 Go 直接托管 dist；开发时前端走 Vite dev server。
 	// 从项目根跑服务时是 ../dist，编译后在别处跑则可能是同级的 dist。
 	for _, dir := range distDirs {

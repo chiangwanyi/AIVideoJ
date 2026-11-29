@@ -67,6 +67,8 @@ AIVideoJ/                   # ← npm/pnpm 项目根，依赖装在根 node_modu
 ├── scripts/
 │   └── dev.mjs             # pnpm dev 的编排：先起 Go，健康检查通过再起 Vite
 ├── design/                 # 设计原型与说明（静态 HTML，不参与构建）
+├── skills/                 # 技能目录：<id>/SKILL.md，frontmatter 写 name/title/description/tags，正文当系统提示词
+│   └── h3-prompt-zh/       # MiniMax H3 英文提示词 → 中文翻译（带 prompt-translate-zh 标签，分镜详情页的「译成中文」用它）
 └── server/                     # ← Go 模块，自带 go.mod，与 Node 构建完全解耦
     ├── cmd/aivideoj/
     │   ├── main.go             # 桌面 / 服务端入口（信号处理）
@@ -85,6 +87,7 @@ AIVideoJ/                   # ← npm/pnpm 项目根，依赖装在根 node_modu
         │   ├── edit.go         # 时间轴编辑：元数据 / 胶片条 / 截取 / 抽帧 / 提音频 / 任务查询
         │   ├── job.go          # 编辑任务内存队列（并发上限 / 进度 / 清理）
         │   ├── llm.go          # 模型配置 CRUD / 启用切换 / 连通性测试
+        │   ├── skill.go        # 技能列表 / 正文 / 按 SKILL.md 跑一次模型
         │   ├── caps.go         # 能力探测
         │   └── videos.go       # 早期内存任务演示（待被 ComfyUI 链路替换）
         ├── store/              # SQLite 持久层，只有这一层写 SQL
@@ -95,6 +98,8 @@ AIVideoJ/                   # ← npm/pnpm 项目根，依赖装在根 node_modu
         │   └── llm.go          # LlmConfig 模型（全局配置，单条生效）
         ├── media/              # ffprobe 元数据探测 + ffmpeg 调用（进度解析、错误提取）
         │   └── media.go
+        ├── skill/              # 扫描 skills/、解析 SKILL.md frontmatter（无第三方依赖）
+        │   └── skill.go
         └── id/                 # 短随机标识（文件名后缀、任务 ID）
             └── id.go
 ```
@@ -259,6 +264,9 @@ ComfyUI 和大模型本来就是 HTTP 服务，移动端填远程地址即可。
 | DELETE | `/api/llm/configs/{lid}` | 删除配置，返回 204 |
 | POST | `/api/llm/configs/{lid}/activate` | 切换生效配置（全局唯一），返回该配置 |
 | POST | `/api/llm/configs/{lid}/test` | 连通性测试，可传 `{ baseUrl?, model?, apiKey? }` 覆盖；返回 `{ ok, latencyMs, reply, error, endpoint, model }` |
+| GET | `/api/skills` | 扫描技能目录，返回 `{ items, dir }`；`dir` 是实际扫的绝对路径 |
+| GET | `/api/skills/{sid}` | 单个技能，含 `body`（SKILL.md 去掉 frontmatter 的正文） |
+| POST | `/api/skills/{sid}/run` | 把 SKILL.md 正文当 system、body `{ "input": "..." }` 当 user，用**生效中**的模型配置跑一次，返回 `{ text, model, latencyMs, skill }`；没有生效配置时 400，上游报错原话以 502 返回 |
 | GET | `/api/videos` | 早期演示任务列表（待删） |
 | POST | `/api/videos` | 早期演示任务（待删） |
 

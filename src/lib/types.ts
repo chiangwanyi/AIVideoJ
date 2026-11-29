@@ -196,3 +196,35 @@ export interface LlmTestResult {
   endpoint: string
   model: string
 }
+
+/* ---------- 技能（skills/<id>/SKILL.md） ---------- */
+
+/**
+ * 技能：正文就是给大模型的系统提示词。列表接口不返回 body，
+ * 只有拿详情时才有 —— 免得几百行提示词塞进列表响应。
+ */
+export interface Skill {
+  id: string
+  name: string
+  title: string
+  description: string
+  tags: string[]
+  /** SKILL.md 的绝对路径，设置页显示出来方便直接去改 */
+  path: string
+  size: number
+  updatedAt: string
+  body?: string
+}
+
+export interface SkillListResult {
+  items: Skill[]
+  /** 实际扫描的目录，空字符串表示没找到技能目录 */
+  dir: string
+}
+
+export interface SkillRunResult {
+  text: string
+  model: string
+  latencyMs: number
+  skill: string
+}

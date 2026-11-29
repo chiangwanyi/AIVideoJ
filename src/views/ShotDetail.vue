@@ -5,7 +5,7 @@ import ShotDialog from '../components/ShotDialog.vue'
 import { api } from '../lib/api'
 import { formatDuration, formatRelative } from '../lib/format'
 import { toast } from '../lib/toast'
-import { SHOT_TYPE_META, type CreateShotInput, type Ratio, type Resource, type Shot } from '../lib/types'
+import { SHOT_TYPE_META, type CreateShotInput, type Ratio, type Resource, type Shot, type Skill } from '../lib/types'
 
 /**
  * 分镜详情页（独立路由 #/p/<pid>/shots/<sid>）。
@@ -52,7 +52,10 @@ async function load() {
   }
 }
 
-onMounted(load)
+onMounted(() => {
+  void load()
+  void loadTranslateSkill()
+})
 
 watch(() => props.shotId, load)
 
@@ -134,6 +137,48 @@ async function savePrompt() {
     () => api.updateShot(props.projectId, sid, { promptEn: prompt.en, promptZh: prompt.zh }),
     '提示词已保存',
   )
+}
+
+/* ---------- 技能翻译：英文原文 → 中文译文 ---------- */
+
+/** 带这个标签的技能会被当成「翻译器」；没有就退回 id 约定 */
+const TRANSLATE_TAG = 'prompt-translate-zh'
+const translateSkill = ref<Skill | null>(null)
+const translating = ref(false)
+
+async function loadTranslateSkill() {
+  try {
+    const { items } = await api.listSkills()
+    translateSkill.value =
+      items.find((s) => s.tags.includes(TRANSLATE_TAG)) ??
+      items.find((s) => s.id === 'h3-prompt-zh') ??
+      null
+  } catch {
+    translateSkill.value = null
+  }
+}
+
+async function translatePrompt() {
+  if (!translateSkill.value) {
+    toast('没扫描到翻译技能，先去「Agent SKILL」确认 skills/ 目录', 'error')
+    return
+  }
+  const src = prompt.en.trim()
+  if (!src) {
+    toast('英文提示词是空的，没东西可翻', 'error')
+    return
+  }
+  translating.value = true
+  try {
+    const res = await api.runSkill(translateSkill.value.id, src)
+    // 只填中文框，英文原文一个字不动 —— 生成时用的是英文
+    prompt.zh = res.text
+    toast(`译文已填入中文框（${res.model} · ${res.latencyMs}ms），确认后点保存`, 'success')
+  } catch (e) {
+    toast(e instanceof Error ? e.message : String(e), 'error')
+  } finally {
+    translating.value = false
+  }
 }
 
 /* ---------- 编辑 / 删除 ---------- */
@@ -398,6 +443,20 @@ async function confirmRemove() {
             左边是直接喂模型的英文原文，右边只是给你读的翻译；两者不会互相改写。
           </p>
           <div class="ml-auto flex items-center gap-1.5">
+            <button
+              type="button"
+              :disabled="translating || !prompt.en.trim()"
+              :title="translateSkill ? `用技能「${translateSkill.title}」翻译` : '没扫描到翻译技能'"
+              class="inline-flex h-[26px] items-center gap-1 rounded-md border border-violet-500/35 bg-violet-500/[0.08] px-2 text-[11.5px] text-brand transition hover:bg-violet-500/[0.16] disabled:cursor-not-allowed disabled:opacity-40"
+              @click="translatePrompt"
+            >
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M4 5h10M9 3v2c0 4-2 7-5 9" />
+                <path d="M6 9c1.5 2.5 3.5 4 6 5" />
+                <path d="M13 20l4-9 4 9M14.5 17h5" />
+              </svg>
+              {{ translating ? '翻译中…' : '译成中文' }}
+            </button>
             <button
               type="button"
               :disabled="!promptDirty"

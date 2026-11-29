@@ -14,6 +14,9 @@ import type {
   CreateShotInput,
   UpdateShotInput,
   UpdateProjectInput,
+  Skill,
+  SkillListResult,
+  SkillRunResult,
 } from './types'
 
 export class ApiError extends Error {
@@ -244,6 +247,24 @@ export const api = {
     return request<LlmTestResult>(`/api/llm/configs/${id}/test`, {
       method: 'POST',
       body: JSON.stringify(overrides ?? {}),
+    })
+  },
+
+  /* ---------- 技能（skills/<id>/SKILL.md） ---------- */
+
+  listSkills(): Promise<SkillListResult> {
+    return request<SkillListResult>('/api/skills')
+  },
+
+  getSkill(id: string): Promise<Skill> {
+    return request<Skill>(`/api/skills/${encodeURIComponent(id)}`)
+  },
+
+  /** 把 input 喂给技能的 SKILL.md，用「大模型」里生效的配置跑一次，返回模型输出 */
+  runSkill(id: string, input: string): Promise<SkillRunResult> {
+    return request<SkillRunResult>(`/api/skills/${encodeURIComponent(id)}/run`, {
+      method: 'POST',
+      body: JSON.stringify({ input }),
     })
   },
 }
