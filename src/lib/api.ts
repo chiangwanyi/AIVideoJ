@@ -1,6 +1,9 @@
 import type {
   CreateProjectInput,
   EditJob,
+  LlmConfig,
+  LlmConfigInput,
+  LlmTestResult,
   MediaInfo,
   Project,
   ProjectSort,
@@ -181,6 +184,43 @@ export const api = {
   setPrimaryTake(projectId: number, shotId: number, takeId: number): Promise<Shot> {
     return request<Shot>(`/api/projects/${projectId}/shots/${shotId}/takes/${takeId}/primary`, {
       method: 'POST',
+    })
+  },
+
+  /* ---------- 大模型接入配置（全局） ---------- */
+
+  async listLlmConfigs(): Promise<LlmConfig[]> {
+    const data = await request<{ items: LlmConfig[] }>('/api/llm/configs')
+    return data.items ?? []
+  },
+
+  createLlmConfig(input: LlmConfigInput): Promise<LlmConfig> {
+    return request<LlmConfig>('/api/llm/configs', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    })
+  },
+
+  updateLlmConfig(id: number, patch: Partial<LlmConfigInput>): Promise<LlmConfig> {
+    return request<LlmConfig>(`/api/llm/configs/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(patch),
+    })
+  },
+
+  deleteLlmConfig(id: number): Promise<void> {
+    return request<void>(`/api/llm/configs/${id}`, { method: 'DELETE' })
+  },
+
+  activateLlmConfig(id: number): Promise<LlmConfig> {
+    return request<LlmConfig>(`/api/llm/configs/${id}/activate`, { method: 'POST' })
+  },
+
+  /** 连通性测试。overrides 让编辑弹窗可以用未保存的地址 / 模型 / key 先试一次。 */
+  testLlmConfig(id: number, overrides?: { baseUrl?: string; model?: string; apiKey?: string }): Promise<LlmTestResult> {
+    return request<LlmTestResult>(`/api/llm/configs/${id}/test`, {
+      method: 'POST',
+      body: JSON.stringify(overrides ?? {}),
     })
   },
 }

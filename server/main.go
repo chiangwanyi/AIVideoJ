@@ -17,6 +17,7 @@ type server struct {
 	shots     *shotStore
 	tasks     *taskStore
 	jobs      *jobStore
+	llm       *llmStore
 }
 
 func logServerError(what string, err error) {
@@ -65,6 +66,7 @@ func main() {
 		shots:     newShotStore(db),
 		tasks:     newTaskStore(),
 		jobs:      newJobStore(),
+		llm:       newLlmStore(db),
 	}
 
 	mux := http.NewServeMux()
@@ -105,6 +107,14 @@ func main() {
 	// 早期演示任务，等 ComfyUI 接入后替换
 	mux.HandleFunc("GET /api/videos", s.listTasks)
 	mux.HandleFunc("POST /api/videos", s.createTask)
+
+	// 大模型接入配置：全局设置，不挂项目
+	mux.HandleFunc("GET /api/llm/configs", s.listLlmConfigs)
+	mux.HandleFunc("POST /api/llm/configs", s.createLlmConfig)
+	mux.HandleFunc("PATCH /api/llm/configs/{lid}", s.updateLlmConfig)
+	mux.HandleFunc("DELETE /api/llm/configs/{lid}", s.deleteLlmConfig)
+	mux.HandleFunc("POST /api/llm/configs/{lid}/activate", s.activateLlmConfig)
+	mux.HandleFunc("POST /api/llm/configs/{lid}/test", s.testLlmConfig)
 
 	// 生产模式下（前端已 build）由 Go 直接托管 dist；开发时前端走 Vite dev server。
 	// 从项目根跑 server/ 目录时是 ../dist，编译后在 server/ 内跑则可能是同级的 dist。

@@ -126,6 +126,22 @@ func migrate(db *sql.DB) error {
 		`CREATE INDEX IF NOT EXISTS idx_takes_shot ON takes(shot_id, created_at DESC)`,
 		// 一个分镜只能有一个主版本，用部分唯一索引兜住，别指望应用层永远记得清别的行。
 		`CREATE UNIQUE INDEX IF NOT EXISTS idx_takes_primary ON takes(shot_id) WHERE is_primary = 1`,
+		// 大模型接入配置：全局维度，不跟项目走 —— 一把 key 会被所有项目共用，
+		// 按项目复制只会让换 key 变成体力活。is_active 标记当前生效的那一条。
+		`CREATE TABLE IF NOT EXISTS llm_configs (
+			id          INTEGER PRIMARY KEY AUTOINCREMENT,
+			name        TEXT    NOT NULL,
+			provider    TEXT    NOT NULL DEFAULT 'custom',
+			base_url    TEXT    NOT NULL,
+			api_key     TEXT    NOT NULL DEFAULT '',
+			model       TEXT    NOT NULL,
+			temperature REAL    NOT NULL DEFAULT 0.7,
+			max_tokens  INTEGER NOT NULL DEFAULT 2048,
+			is_active   INTEGER NOT NULL DEFAULT 0,
+			created_at  TEXT    NOT NULL,
+			updated_at  TEXT    NOT NULL
+		)`,
+		`CREATE INDEX IF NOT EXISTS idx_llm_updated ON llm_configs(updated_at DESC)`,
 	}
 	for _, s := range stmts {
 		if _, err := db.Exec(s); err != nil {

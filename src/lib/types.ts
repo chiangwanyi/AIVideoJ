@@ -143,3 +143,46 @@ export interface CreateShotInput {
 }
 
 export type UpdateShotInput = Partial<CreateShotInput>
+
+/* ---------- 大模型接入 ---------- */
+
+/**
+ * 一条 OpenAI 兼容接入配置（全局，不跟项目走）。
+ * 明文 key 后端永远不回传：只有 hasKey 和 keyHint（头三尾四）。
+ */
+export interface LlmConfig {
+  id: number
+  name: string
+  provider: string
+  baseUrl: string
+  model: string
+  temperature: number
+  maxTokens: number
+  isActive: boolean
+  hasKey: boolean
+  keyHint: string
+  createdAt: string
+  updatedAt: string
+}
+
+export interface LlmConfigInput {
+  name: string
+  provider: string
+  baseUrl: string
+  /** 留空表示不改（编辑时后端保留原 key）；新建时为空就是无鉴权的本地模型 */
+  apiKey?: string
+  model: string
+  temperature: number
+  maxTokens: number
+  /** 显式清空已存 key，只有用户点「清除密钥」才置 true */
+  clearKey?: boolean
+}
+
+export interface LlmTestResult {
+  ok: boolean
+  latencyMs: number
+  reply: string
+  error: string
+  endpoint: string
+  model: string
+}

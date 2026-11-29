@@ -31,7 +31,8 @@ AIVideoJ/                   # ← npm/pnpm 项目根，依赖装在根 node_modu
 │   │   ├── ProjectView.vue      # 项目壳：侧栏子模块导航（概览 / 资源 / 分镜…）
 │   │   ├── ProjectResources.vue # 资源子模块：上传 / 筛选 / 预览 / 删除
 │   │   ├── ProjectShots.vue     # 分镜子模块：网格 / 拖拽排序 / 新建
-│   │   └── ShotDetail.vue       # 分镜详情页：预览 / 候选 / 中英提示词对照
+│   │   ├── ShotDetail.vue       # 分镜详情页：预览 / 候选 / 中英提示词对照
+│   │   └── SettingsView.vue     # 全局设置：大模型接入（测试 / 启用 / 编辑 / 删除）
 │   ├── components/
 │   │   ├── ProjectCard.vue      # 项目卡片
 │   │   ├── ProjectDialog.vue    # 新建 / 编辑弹窗
@@ -44,6 +45,7 @@ AIVideoJ/                   # ← npm/pnpm 项目根，依赖装在根 node_modu
 │   │   ├── ShotCard.vue         # 分镜卡片（主版本首帧 / 状态 / 候选点）
 │   │   ├── ShotDialog.vue       # 新建 / 编辑分镜
 │   │   ├── ThemeToggle.vue      # 深色 / 浅色主题切换按钮
+│   │   ├── LlmConfigDialog.vue  # 接入 / 编辑大模型配置（服务商预设 + 表单校验）
 │   │   └── ConfirmDialog.vue    # 二次确认
 │   ├── lib/
 │   │   ├── api.ts               # 后端请求封装（含 XHR 上传进度）
@@ -51,6 +53,7 @@ AIVideoJ/                   # ← npm/pnpm 项目根，依赖装在根 node_modu
 │   │   ├── resource.ts          # 资源类型、扩展名白名单
 │   │   ├── cover.ts             # 封面色板
 │   │   ├── theme.ts             # 主题状态（data-theme + localStorage 持久化）
+│   │   ├── llm.ts               # 大模型服务商预设（地址 / 默认模型 / 是否需要 key）
 │   │   └── format.ts            # 相对时间 / 时长 / 文件体积格式化
 │   ├── main.ts
 │   └── style.css           # Tailwind 入口 + 主题语义色板
@@ -75,6 +78,8 @@ AIVideoJ/                   # ← npm/pnpm 项目根，依赖装在根 node_modu
     ├── job.go              # 编辑任务的内存队列（并发上限 / 进度 / 清理）
     ├── edit.go             # 编辑接口：元数据 / 胶片条 / 截取 / 抽帧 / 提音频 / 任务查询
     ├── httpx.go            # JSON / CORS / 日志等中间件
+    ├── llm.go              # LlmConfig 模型与 store（全局配置，单条生效）
+    ├── api_llm.go          # 配置 CRUD / 启用切换 / 连通性测试（打一次 chat/completions）
     └── task.go             # 早期内存任务演示（待被 ComfyUI 链路替换）
 ```
 
@@ -103,6 +108,22 @@ SQLite 文件默认在 `data/aivideoj.db`（可用 `AIVIDEOJ_DB` 覆盖）。`pn
 | 强调 | `text-brand` `text-danger` `text-success` `text-warning`，配套 `bg-*-soft` |
 
 新增 UI 一律用这些语义类，**不要再写 `bg-zinc-900`、`border-white/10` 这类直接色值**，否则浅色主题下会漏掉。媒体上的叠加层是例外：压在视频 / 封面上的徽标、控制条必须固定写 `bg-black/xx` + `text-white/xx`，因为它们永远叠在画面上，不跟随主题表面。
+
+## 大模型接入
+
+`#/settings` 里维护大模型接入配置，首页和项目页右上角的滑杆图标进入。
+
+几个定性：
+
+- **全局，不跟项目走。** 一把 key 全项目共用；按项目复制只会让换 key 变成体力活。表在 `llm_configs`，不挂 `project_id`。
+- **只收 OpenAI 兼容协议**（`POST {baseUrl}/chat/completions`）。原生 Anthropic / Gemini 协议不兼容，硬塞进来只会在测试按钮上炸。服务商预设存在 `src/lib/llm.ts`，加新服务商就是加一条。
+- **地址给到 `/v1` 就行**，也认直接粘贴完整的 `/v1/chat/completions` —— 后端会判断后缀，不重复拼。
+- **同一时间只有一条生效**，`is_active` 由事务切换；新建的第一条自动生效。
+- **key 存在本地 SQLite 里是明文**，接口永远不回传：只给 `hasKey` 和 `keyHint`（头三尾四）。编辑弹窗留空表示不改，要清空得勾「清除密钥」。代价是备份 `data/aivideoj.db` 等于备份密钥。
+- **测试按钮**发一次最小 chat completion（`max_tokens: 16`，20s 超时），成功显示延迟和回复，失败把上游 `error.message` 原样带出来 —— 「401」不如「Incorrect API key provided」有用。
+- 测试用未保存的值也行：`POST /api/llm/configs/{id}/test` 接受 `{ baseUrl, model, apiKey }` 覆盖，`apiKey` 传空则用库里存的。
+
+**这条配置目前还没有消费方。** 生成链路要等工作流模板落地，现在只把凭证、地址和连通性准备好；提示词生成、分镜翻译接进去之后再从 `llm_store.active()` 取当前生效配置。
 
 ## 启动
 
@@ -178,6 +199,12 @@ PORT=9000 ./bin/aivideoj
 | POST | `/api/projects/{id}/resources/{rid}/frame` | 抽单帧，body `{time,name?}` → `202 {job}` |
 | POST | `/api/projects/{id}/resources/{rid}/audio` | 提取音频，body `{start,end,name?}` → `202 {job}` |
 | GET | `/api/jobs/{jid}` | 编辑任务状态 `{status,progress,error,resource}` |
+| GET | `/api/llm/configs` | 大模型接入配置列表，`{ items: [...] }`，生效的排最前 |
+| POST | `/api/llm/configs` | 新增配置，body `{ name, provider, baseUrl, apiKey, model, temperature, maxTokens }`；第一条自动生效 |
+| PATCH | `/api/llm/configs/{lid}` | 局部更新；`apiKey` 为空表示不改，`clearKey: true` 才清空 |
+| DELETE | `/api/llm/configs/{lid}` | 删除配置，返回 204 |
+| POST | `/api/llm/configs/{lid}/activate` | 切换生效配置（全局唯一），返回该配置 |
+| POST | `/api/llm/configs/{lid}/test` | 连通性测试，可传 `{ baseUrl?, model?, apiKey? }` 覆盖；返回 `{ ok, latencyMs, reply, error, endpoint, model }` |
 | GET | `/api/videos` | 早期演示任务列表（待删） |
 | POST | `/api/videos` | 早期演示任务（待删） |
 
@@ -218,7 +245,8 @@ curl -X POST http://127.0.0.1:8080/api/projects \
 2. **项目内「资源」子模块** —— 视频 / 图片 / 音频 / 文本上传落盘，按类型筛选、在线预览（视频可拖进度条、图片按原比例看大图）、下载、删除；路由 `#/p/<id>/resources`；
 3. **项目内「分镜」子模块** —— 分镜 CRUD、拖拽排序、候选版本管理（挂资源 / 切换主版本 / 移除候选）、计划时长与成片时长统计；路由 `#/p/<id>/shots`；
    分镜详情是**独立页面**（`#/p/<id>/shots/<sid>`）而不是弹窗：左边主版本预览与候选条，右边参数与添加候选；类型为 `T2VA` 时额外给一块提示词窗口，左栏英文原始提示词（直接喂模型），右栏中文翻译（只读用），两栏独立保存；
-4. **视频编辑器** —— 资源卡片上的铅笔图标进入，PR 式时间轴（尺标 / 胶片条 / 播放头 / 可拖入出点 / 逐帧步进 / 范围循环），三条产出：截取片段、抽取单帧、提取音频。
+4. **视频编辑器** —— 资源卡片上的铅笔图标进入，PR 式时间轴（尺标 / 胶片条 / 播放头 / 可拖入出点 / 逐帧步进 / 范围循环），三条产出：截取片段、抽取单帧、提取音频；
+5. **全局设置 · 大模型接入** —— 路由 `#/settings`，配置多条 OpenAI 兼容接入（DeepSeek / 通义 / Kimi / 智谱 / OpenAI / Ollama / 自定义中转），支持连通性测试、切换生效配置、带着旧 key 编辑。
 
 编辑器的几个约定：
 

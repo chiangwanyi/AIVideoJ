@@ -3,7 +3,12 @@
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!-- viewport-fit=cover：让移动端能用安全区；interactive-widget：键盘弹出时压缩视口而不是顶飞布局 -->
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content"
+    />
+    <meta name="theme-color" content="#09090b" />
     <title>AIVideoJ · AI 视频生成工作台</title>
     <script>
       // 首帧前定主题，避免深色页面闪一下白

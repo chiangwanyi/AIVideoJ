@@ -92,6 +92,25 @@ const PENDING_DESC: Record<string, string> = {
           <span class="shrink-0 text-fg-muted">{{ currentLabel }}</span>
         </nav>
         <div class="ml-auto flex items-center gap-2.5">
+          <a
+            href="#/settings"
+            class="grid size-[26px] place-items-center rounded-md border border-line bg-panel text-fg-muted transition hover:border-line-strong hover:bg-soft hover:text-fg"
+            title="设置 · 大模型接入"
+            aria-label="设置"
+          >
+            <svg
+              width="14"
+              height="14"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.7"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6" />
+            </svg>
+          </a>
           <ThemeToggle />
         </div>
       </div>

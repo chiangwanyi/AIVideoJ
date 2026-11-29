@@ -116,6 +116,46 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+/*
+ * 移动端（#/m）专用。只影响移动端容器和抽屉动画，
+ * 桌面端的类名一个都没碰。
+ */
+.m-app {
+  /* 去掉 iOS 点击时的灰色高亮块，改用 active: 自己画反馈 */
+  -webkit-tap-highlight-color: transparent;
+}
+
+.m-app * {
+  -webkit-tap-highlight-color: transparent;
+}
+
+.m-safe-b {
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+.m-sheet-enter-active,
+.m-sheet-leave-active {
+  transition:
+    transform 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.18s ease;
+}
+
+.m-sheet-enter-from,
+.m-sheet-leave-to {
+  transform: translateY(100%);
+  opacity: 0.5;
+}
+
+.m-fade-enter-active,
+.m-fade-leave-active {
+  transition: opacity 0.18s ease;
+}
+
+.m-fade-enter-from,
+.m-fade-leave-to {
+  opacity: 0;
+}
+
 ::-webkit-scrollbar {
   width: 9px;
   height: 9px;
