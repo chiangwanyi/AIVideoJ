@@ -9,14 +9,13 @@ import { api, uploadResources } from '../lib/api'
 import { loadCapabilities } from '../lib/caps'
 import { formatBytes } from '../lib/format'
 import { ACCEPT_ATTR, RESOURCE_EXT, RESOURCE_KINDS } from '../lib/resource'
+import { toast } from '../lib/toast'
 import type { Resource, ResourceKind } from '../lib/types'
 
 const props = defineProps<{ projectId: number }>()
 
 const items = ref<Resource[]>([])
 const loading = ref(true)
-const error = ref('')
-const notice = ref('')
 const filter = ref<'all' | ResourceKind>('all')
 const dragging = ref(false)
 const input = ref<HTMLInputElement | null>(null)
@@ -46,11 +45,10 @@ const extHint = computed(() =>
 
 async function load() {
   loading.value = true
-  error.value = ''
   try {
     items.value = await api.listResources(props.projectId)
   } catch (e) {
-    error.value = e instanceof Error ? e.message : String(e)
+    toast(e instanceof Error ? e.message : String(e), 'error', { label: '重试', run: load })
   } finally {
     loading.value = false
   }
@@ -74,8 +72,6 @@ function pick() {
 
 async function addFiles(files: File[]) {
   if (!files.length) return
-  error.value = ''
-  notice.value = ''
   uploading.active = true
   uploading.percent = 0
   uploading.total = files.length
@@ -85,9 +81,9 @@ async function addFiles(files: File[]) {
     if (res.items.length && filter.value !== 'all' && !res.items.some((r) => r.kind === filter.value)) {
       filter.value = 'all'
     }
-    if (res.errors.length) notice.value = res.errors.join('；')
+    if (res.errors.length) toast(res.errors.join('；'), 'error')
   } catch (e) {
-    error.value = e instanceof Error ? e.message : String(e)
+    toast(e instanceof Error ? e.message : String(e), 'error')
   } finally {
     uploading.active = false
   }
@@ -138,7 +134,7 @@ function onEdited(r: Resource) {
   if (items.value.some((x) => x.id === r.id)) return
   items.value = [r, ...items.value]
   if (filter.value !== 'all' && filter.value !== r.kind) filter.value = 'all'
-  notice.value = `已生成「${r.name}」`
+  toast(`已生成「${r.name}」`, 'success')
 }
 
 /** 编辑器关掉时补一次全量拉取：任务可能在后台跑完，列表不能停在旧状态。 */
@@ -283,20 +279,6 @@ async function submitText(payload: { name: string; content: string }) {
         />
       </div>
     </div>
-
-    <p
-      v-if="error"
-      class="mt-3 rounded-lg border border-rose-500/30 bg-rose-500/[0.08] px-3 py-2 text-[12px] text-danger"
-    >
-      {{ error }}
-      <button type="button" class="ml-2 underline underline-offset-2" @click="load">重试</button>
-    </p>
-    <p
-      v-else-if="notice"
-      class="mt-3 rounded-lg border border-amber-500/30 bg-amber-500/[0.07] px-3 py-2 text-[12px] text-warning"
-    >
-      {{ notice }}
-    </p>
 
     <!-- 筛选 -->
     <div class="mt-5 flex w-fit gap-0.5 rounded-lg border border-line bg-panel p-0.5">

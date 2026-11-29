@@ -5,11 +5,11 @@ import ProjectCard from '../components/ProjectCard.vue'
 import ProjectDialog from '../components/ProjectDialog.vue'
 import ThemeToggle from '../components/ThemeToggle.vue'
 import { api } from '../lib/api'
+import { toast } from '../lib/toast'
 import type { Project, ProjectSort, Ratio } from '../lib/types'
 
 const projects = ref<Project[]>([])
 const loading = ref(true)
-const error = ref('')
 const online = ref(false)
 const sort = ref<ProjectSort>('updated')
 
@@ -20,13 +20,12 @@ const sortOptions: { key: ProjectSort; label: string }[] = [
 
 async function load() {
   loading.value = true
-  error.value = ''
   try {
     projects.value = await api.listProjects(sort.value)
     online.value = true
   } catch (e) {
     online.value = false
-    error.value = e instanceof Error ? e.message : String(e)
+    toast(e instanceof Error ? e.message : String(e), 'error', { label: '重试', run: load })
   } finally {
     loading.value = false
   }
@@ -213,7 +212,7 @@ onUnmounted(() => document.removeEventListener('click', closeMenu))
       </div>
     </header>
 
-    <main class="mx-auto max-w-[1180px] px-6 pb-20 pt-5">
+    <main class="px-5 pb-20 pt-5 lg:px-8">
       <div class="mb-5 flex items-start gap-3">
         <div>
           <h1 class="text-[17px] font-semibold tracking-tight text-fg">项目</h1>
@@ -238,14 +237,6 @@ onUnmounted(() => document.removeEventListener('click', closeMenu))
           </button>
         </div>
       </div>
-
-      <p
-        v-if="error"
-        class="mb-4 rounded-lg border border-rose-500/30 bg-rose-500/[0.08] px-3 py-2 text-[12px] text-danger"
-      >
-        {{ error }}
-        <button type="button" class="ml-2 underline underline-offset-2" @click="load">重试</button>
-      </p>
 
       <div v-if="loading" class="grid grid-cols-[repeat(auto-fill,minmax(268px,1fr))] gap-3.5">
         <div

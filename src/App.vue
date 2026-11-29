@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import MobileApp from './mobile/MobileApp.vue'
+import ToastHost from './components/ToastHost.vue'
 import ProjectListView from './views/ProjectListView.vue'
 import ProjectView from './views/ProjectView.vue'
 import SettingsView from './views/SettingsView.vue'
@@ -63,4 +64,5 @@ onUnmounted(() => window.removeEventListener('hashchange', sync))
     :shot-id="route.shotId"
   />
   <ProjectListView v-else />
+  <ToastHost />
 </template>

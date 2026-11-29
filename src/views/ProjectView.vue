@@ -4,6 +4,7 @@ import ThemeToggle from '../components/ThemeToggle.vue'
 import { api } from '../lib/api'
 import { coverStyle } from '../lib/cover'
 import { formatRelative } from '../lib/format'
+import { toast } from '../lib/toast'
 import type { Project, ProjectTab, Ratio } from '../lib/types'
 import ProjectResources from './ProjectResources.vue'
 import ProjectShots from './ProjectShots.vue'
@@ -11,13 +12,12 @@ import ProjectShots from './ProjectShots.vue'
 const props = defineProps<{ id: number; tab: ProjectTab; shotId?: number }>()
 
 const project = ref<Project | null>(null)
-const error = ref('')
 
 async function loadProject() {
   try {
     project.value = await api.getProject(props.id)
   } catch (e) {
-    error.value = e instanceof Error ? e.message : String(e)
+    toast(e instanceof Error ? e.message : String(e), 'error', { label: '重试', run: loadProject })
   }
 }
 
@@ -116,12 +116,8 @@ const PENDING_DESC: Record<string, string> = {
       </div>
     </header>
 
-    <main class="mx-auto max-w-[1180px] px-6 pb-20 pt-5">
-      <p v-if="error" class="rounded-lg border border-rose-500/30 bg-rose-500/[0.08] px-3 py-2 text-[12px] text-danger">
-        {{ error }}
-      </p>
-
-      <div v-else-if="project" class="flex flex-col gap-5 md:flex-row md:gap-7">
+    <main class="px-5 pb-20 pt-5 lg:px-8">
+      <div v-if="project" class="flex flex-col gap-5 md:flex-row md:gap-7">
         <!-- 项目内导航。窄屏退化成横向滚动条，别把子模块藏起来 -->
         <aside class="w-full shrink-0 md:w-[152px]">
           <p class="mb-2 hidden px-2 text-[10px] uppercase tracking-[0.12em] text-fg-subtle md:block">项目内</p>

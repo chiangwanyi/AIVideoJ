@@ -5,22 +5,20 @@ import ShotDialog from '../components/ShotDialog.vue'
 import ShotDetail from './ShotDetail.vue'
 import { api } from '../lib/api'
 import { formatDuration } from '../lib/format'
+import { toast } from '../lib/toast'
 import type { CreateShotInput, Ratio, Shot } from '../lib/types'
 
 const props = defineProps<{ projectId: number; defaultRatio: Ratio; shotId?: number }>()
 
 const shots = ref<Shot[]>([])
 const loading = ref(true)
-const error = ref('')
-const notice = ref('')
 
 async function load() {
   loading.value = true
-  error.value = ''
   try {
     shots.value = await api.listShots(props.projectId)
   } catch (e) {
-    error.value = e instanceof Error ? e.message : String(e)
+    toast(e instanceof Error ? e.message : String(e), 'error', { label: '重试', run: load })
   } finally {
     loading.value = false
   }
@@ -66,7 +64,7 @@ async function submitShot(payload: CreateShotInput) {
     const created = await api.createShot(props.projectId, payload)
     shots.value = [...shots.value, created]
     editor.open = false
-    notice.value = `已创建「${created.name}」，从视频资源里挑一条挂成候选`
+    toast(`已创建「${created.name}」，从视频资源里挑一条挂成候选`, 'success')
   } catch (e) {
     editor.error = e instanceof Error ? e.message : String(e)
   } finally {
@@ -113,9 +111,9 @@ async function onDragEnd() {
       props.projectId,
       shots.value.map((s) => s.id),
     )
-    notice.value = '分镜顺序已保存'
+    toast('分镜顺序已保存', 'success')
   } catch (e) {
-    error.value = e instanceof Error ? e.message : String(e)
+    toast(e instanceof Error ? e.message : String(e), 'error')
     await load()
   }
 }
@@ -169,14 +167,6 @@ async function onDragEnd() {
         </button>
       </div>
     </div>
-
-    <p v-if="error" class="mt-3 rounded-lg border border-rose-500/30 bg-rose-500/[0.08] px-3 py-2 text-[12px] text-danger">
-      {{ error }}
-      <button type="button" class="ml-2 underline underline-offset-2" @click="load">重试</button>
-    </p>
-    <p v-else-if="notice" class="mt-3 rounded-lg border border-emerald-500/25 bg-emerald-500/[0.06] px-3 py-2 text-[12px] text-success">
-      {{ notice }}
-    </p>
 
     <div v-if="loading" class="mt-4 grid grid-cols-[repeat(auto-fill,minmax(212px,1fr))] gap-3">
       <div v-for="i in 4" :key="i" class="aspect-[16/11] animate-pulse rounded-xl border border-line bg-panel/50" />

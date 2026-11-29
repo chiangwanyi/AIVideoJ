@@ -4,6 +4,7 @@ import ConfirmDialog from '../components/ConfirmDialog.vue'
 import ShotDialog from '../components/ShotDialog.vue'
 import { api } from '../lib/api'
 import { formatDuration, formatRelative } from '../lib/format'
+import { toast } from '../lib/toast'
 import { SHOT_TYPE_META, type CreateShotInput, type Ratio, type Resource, type Shot } from '../lib/types'
 
 /**
@@ -16,8 +17,6 @@ const shots = ref<Shot[]>([])
 const shot = ref<Shot | null>(null)
 const videos = ref<Resource[]>([])
 const loading = ref(true)
-const error = ref('')
-const notice = ref('')
 const busy = ref(false)
 
 const backHref = computed(() => `#/p/${props.projectId}/shots`)
@@ -36,7 +35,6 @@ const promptDirty = computed(
 
 async function load() {
   loading.value = true
-  error.value = ''
   try {
     const [list, resources] = await Promise.all([
       api.listShots(props.projectId),
@@ -45,10 +43,10 @@ async function load() {
     shots.value = list
     shot.value = list.find((s) => s.id === props.shotId) ?? null
     videos.value = resources.filter((r) => r.kind === 'video')
-    if (!shot.value) error.value = '这个分镜不存在或已被删除'
+    if (!shot.value) toast('这个分镜不存在或已被删除', 'error')
     syncPrompt()
   } catch (e) {
-    error.value = e instanceof Error ? e.message : String(e)
+    toast(e instanceof Error ? e.message : String(e), 'error', { label: '重试', run: load })
   } finally {
     loading.value = false
   }
@@ -76,13 +74,12 @@ const showPrompt = computed(() => shot.value?.shotType === 'T2VA')
 
 async function run(action: () => Promise<Shot>, okText: string) {
   busy.value = true
-  error.value = ''
   try {
     shot.value = await action()
     if (!promptDirty.value) syncPrompt()
-    notice.value = okText
+    toast(okText, 'success')
   } catch (e) {
-    error.value = e instanceof Error ? e.message : String(e)
+    toast(e instanceof Error ? e.message : String(e), 'error')
   } finally {
     busy.value = false
   }
@@ -156,7 +153,7 @@ async function submitShot(payload: CreateShotInput) {
     shot.value = await api.updateShot(props.projectId, sid, payload)
     editor.open = false
     if (!promptDirty.value) syncPrompt()
-    notice.value = '分镜参数已更新'
+    toast('分镜参数已更新', 'success')
   } catch (e) {
     editor.error = e instanceof Error ? e.message : String(e)
   } finally {
@@ -234,17 +231,6 @@ async function confirmRemove() {
         </div>
       </template>
     </div>
-
-    <p v-if="error" class="mt-3 rounded-lg border border-rose-500/30 bg-rose-500/[0.08] px-3 py-2 text-[12px] text-danger">
-      {{ error }}
-      <button type="button" class="ml-2 underline underline-offset-2" @click="load">重试</button>
-    </p>
-    <p
-      v-else-if="notice"
-      class="mt-3 rounded-lg border border-emerald-500/25 bg-emerald-500/[0.06] px-3 py-2 text-[12px] text-success"
-    >
-      {{ notice }}
-    </p>
 
     <div v-if="loading" class="mt-4 h-40 animate-pulse rounded-xl border border-line bg-panel/50" />
 

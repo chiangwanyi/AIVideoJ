@@ -6,19 +6,18 @@ import ThemeToggle from '../components/ThemeToggle.vue'
 import { api } from '../lib/api'
 import { providerLabel } from '../lib/llm'
 import { formatRelative } from '../lib/format'
+import { toast } from '../lib/toast'
 import type { LlmConfig, LlmConfigInput, LlmTestResult } from '../lib/types'
 
 const configs = ref<LlmConfig[]>([])
 const loading = ref(true)
-const error = ref('')
 
 async function load() {
   loading.value = true
-  error.value = ''
   try {
     configs.value = await api.listLlmConfigs()
   } catch (e) {
-    error.value = e instanceof Error ? e.message : String(e)
+    toast(e instanceof Error ? e.message : String(e), 'error', { label: '重试', run: load })
   } finally {
     loading.value = false
   }
@@ -69,8 +68,9 @@ async function activate(c: LlmConfig) {
   try {
     await api.activateLlmConfig(c.id)
     await load()
+    toast(`已启用「${c.name}」`, 'success')
   } catch (e) {
-    error.value = e instanceof Error ? e.message : String(e)
+    toast(e instanceof Error ? e.message : String(e), 'error')
   } finally {
     activating.value = 0
   }
@@ -127,8 +127,9 @@ async function confirmDelete() {
     await api.deleteLlmConfig(removing.config.id)
     removing.open = false
     await load()
+    toast('配置已删除', 'success')
   } catch (e) {
-    error.value = e instanceof Error ? e.message : String(e)
+    toast(e instanceof Error ? e.message : String(e), 'error')
   } finally {
     removing.busy = false
   }
@@ -168,18 +169,11 @@ async function confirmDelete() {
       </div>
     </header>
 
-    <main class="mx-auto max-w-[900px] px-6 pb-20 pt-6">
+    <main class="px-5 pb-20 pt-6 lg:px-8">
       <h1 class="text-[15px] font-semibold tracking-tight text-fg">大模型</h1>
       <p class="mt-1 text-[12px] leading-relaxed text-fg-subtle">
         全局生效，供所有项目共用。只支持 OpenAI 兼容协议（<code class="font-mono text-[11px]">POST /chat/completions</code>），
         同一时间只有一条配置处于生效状态。
-      </p>
-
-      <p
-        v-if="error"
-        class="mt-4 rounded-lg border border-rose-500/30 bg-rose-500/[0.08] px-3 py-2 text-[12px] text-danger"
-      >
-        {{ error }}
       </p>
 
       <div v-if="loading" class="mt-4 h-24 animate-pulse rounded-xl border border-line bg-panel/50" />
