@@ -15,6 +15,7 @@ type server struct {
 	projects  *projectStore
 	resources *resourceStore
 	tasks     *taskStore
+	jobs      *jobStore
 }
 
 func logServerError(what string, err error) {
@@ -61,6 +62,7 @@ func main() {
 		projects:  newProjectStore(db),
 		resources: newResourceStore(db, resDir),
 		tasks:     newTaskStore(),
+		jobs:      newJobStore(),
 	}
 
 	mux := http.NewServeMux()
@@ -79,6 +81,14 @@ func main() {
 	mux.HandleFunc("POST /api/projects/{id}/resources/text", s.createTextResource)
 	mux.HandleFunc("GET /api/projects/{id}/resources/{rid}/file", s.serveResourceFile)
 	mux.HandleFunc("DELETE /api/projects/{id}/resources/{rid}", s.deleteResource)
+
+	// 视频编辑（时间轴）：元数据 / 胶片条 / 截取 / 抽帧 / 提音频，产物落成新资源
+	mux.HandleFunc("GET /api/projects/{id}/resources/{rid}/media", s.resourceMedia)
+	mux.HandleFunc("GET /api/projects/{id}/resources/{rid}/filmstrip", s.resourceFilmstrip)
+	mux.HandleFunc("POST /api/projects/{id}/resources/{rid}/clip", s.clipResource)
+	mux.HandleFunc("POST /api/projects/{id}/resources/{rid}/frame", s.frameResource)
+	mux.HandleFunc("POST /api/projects/{id}/resources/{rid}/audio", s.audioResource)
+	mux.HandleFunc("GET /api/jobs/{jid}", s.getJob)
 
 	// 早期演示任务，等 ComfyUI 接入后替换
 	mux.HandleFunc("GET /api/videos", s.listTasks)

@@ -15,7 +15,7 @@ import (
 	"unicode/utf8"
 )
 
-// 资源是挂在项目下的一份输入文件：视频 / 音频 / 文本。
+// 资源是挂在项目下的一份输入文件：视频 / 图片 / 音频 / 文本。
 //
 // 文件本体落在磁盘（默认 data/resources/<projectId>/），库里只存元数据。
 // 理由很直接：
@@ -26,7 +26,7 @@ type Resource struct {
 	ID        int64     `json:"id"`
 	ProjectID int64     `json:"projectId"`
 	Name      string    `json:"name"` // 展示名，保留用户原文件名
-	Kind      string    `json:"kind"` // video | audio | text
+	Kind      string    `json:"kind"` // video | image | audio | text
 	Ext       string    `json:"ext"`
 	MIME      string    `json:"mime"`
 	Size      int64     `json:"size"`
@@ -37,11 +37,13 @@ type Resource struct {
 
 const (
 	kindVideo = "video"
+	kindImage = "image"
 	kindAudio = "audio"
 	kindText  = "text"
 )
 
 // 白名单制。不在这张表里的扩展名一律拒收，免得项目目录变成垃圾桶。
+// svg 故意不收：它会被以 image/svg+xml 内联返回，等于允许上传方在本站源下执行脚本。
 var extKinds = map[string]string{
 	".mp4":  kindVideo,
 	".m4v":  kindVideo,
@@ -49,6 +51,13 @@ var extKinds = map[string]string{
 	".webm": kindVideo,
 	".mkv":  kindVideo,
 	".avi":  kindVideo,
+	".jpg":  kindImage,
+	".jpeg": kindImage,
+	".png":  kindImage,
+	".webp": kindImage,
+	".gif":  kindImage,
+	".bmp":  kindImage,
+	".avif": kindImage,
 	".mp3":  kindAudio,
 	".wav":  kindAudio,
 	".m4a":  kindAudio,
@@ -76,6 +85,13 @@ var extMIMEs = map[string]string{
 	".webm": "video/webm",
 	".mkv":  "video/x-matroska",
 	".avi":  "video/x-msvideo",
+	".jpg":  "image/jpeg",
+	".jpeg": "image/jpeg",
+	".png":  "image/png",
+	".webp": "image/webp",
+	".gif":  "image/gif",
+	".bmp":  "image/bmp",
+	".avif": "image/avif",
 	".mp3":  "audio/mpeg",
 	".wav":  "audio/wav",
 	".m4a":  "audio/mp4",

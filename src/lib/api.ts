@@ -1,5 +1,7 @@
 import type {
   CreateProjectInput,
+  EditJob,
+  MediaInfo,
   Project,
   ProjectSort,
   Resource,
@@ -91,6 +93,48 @@ export const api = {
   deleteResource(projectId: number, id: number): Promise<void> {
     return request<void>(`/api/projects/${projectId}/resources/${id}`, { method: 'DELETE' })
   },
+
+  /* ---------- 视频编辑 ---------- */
+
+  getResourceMedia(projectId: number, id: number): Promise<MediaInfo> {
+    return request<MediaInfo>(`/api/projects/${projectId}/resources/${id}/media`)
+  },
+
+  clipResource(projectId: number, id: number, input: EditRangeInput): Promise<EditJob> {
+    return request<EditJob>(`/api/projects/${projectId}/resources/${id}/clip`, {
+      method: 'POST',
+      body: JSON.stringify(input),
+    })
+  },
+
+  extractFrame(projectId: number, id: number, input: { time: number; name?: string }): Promise<EditJob> {
+    return request<EditJob>(`/api/projects/${projectId}/resources/${id}/frame`, {
+      method: 'POST',
+      body: JSON.stringify(input),
+    })
+  },
+
+  extractAudio(projectId: number, id: number, input: EditRangeInput): Promise<EditJob> {
+    return request<EditJob>(`/api/projects/${projectId}/resources/${id}/audio`, {
+      method: 'POST',
+      body: JSON.stringify(input),
+    })
+  },
+
+  getJob(id: string): Promise<EditJob> {
+    return request<EditJob>(`/api/jobs/${id}`)
+  },
+}
+
+export interface EditRangeInput {
+  start: number
+  end: number
+  name?: string
+}
+
+/** 时间轴上的胶片条：一张横排雪碧图，由后端 ffmpeg 抽帧拼出来并缓存 */
+export function filmstripURL(projectId: number, id: number, frames = 24, width = 160): string {
+  return `/api/projects/${projectId}/resources/${id}/filmstrip?frames=${frames}&width=${width}`
 }
 
 export function resourceFileURL(projectId: number, id: number, download = false): string {

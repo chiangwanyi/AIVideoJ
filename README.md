@@ -13,6 +13,7 @@ AI 视频制作工作台。以「项目」为单位，本地 ComfyUI 为生成�
 | 包管理 | pnpm |
 | 后端 | Go 1.26+，标准库 `net/http`（Go 1.22 增强路由） |
 | 数据库 | SQLite（`modernc.org/sqlite`，纯 Go 实现，无需 cgo） |
+| 媒体处理 | 外部 `ffmpeg` / `ffprobe`（视频截取、抽帧、提音频、胶片条） |
 
 后端故意不引框架：接口还很薄，标准库路由够用；等真的要接模型 SDK、鉴权、任务队列时再决定是否上 gin/echo。
 SQLite 驱动选纯 Go 的 `modernc.org/sqlite` 而不是 `mattn/go-sqlite3`，是为了不依赖 cgo —— 交叉编译和 CI 都省事。
@@ -32,8 +33,11 @@ AIVideoJ/                   # ← npm/pnpm 项目根，依赖装在根 node_modu
 │   ├── components/
 │   │   ├── ProjectCard.vue      # 项目卡片
 │   │   ├── ProjectDialog.vue    # 新建 / 编辑弹窗
-│   │   ├── ResourceCard.vue     # 资源卡片（首帧 / 波形 / 类型占位）
-│   │   ├── ResourcePreview.vue  # 视频 / 音频 / 文本预览弹层
+│   │   ├── ResourceCard.vue     # 资源卡片（首帧 / 缩略图 / 波形 / 类型占位）
+│   │   ├── ResourcePreview.vue  # 视频 / 图片 / 音频 / 文本预览弹层
+│   │   ├── ResourceEditor.vue   # 视频编辑器（时间轴 + 播放器 + 截取/抽帧/提音频）
+│   │   ├── ResourceTimeline.vue # 时间轴本体：尺标 / 胶片条 / 入出点 / 播放头
+│   │   ├── TimecodeField.vue    # 时间码输入框（00:03.480 ⇄ 秒）
 │   │   ├── ResourceTextDialog.vue # 手写文本入库
 │   │   └── ConfirmDialog.vue    # 二次确认
 │   ├── lib/
@@ -59,6 +63,9 @@ AIVideoJ/                   # ← npm/pnpm 项目根，依赖装在根 node_modu
     ├── api_project.go      # 项目相关 HTTP handler
     ├── resource.go         # Resource 模型与 store + 扩展名白名单 + 资源目录约定
     ├── api_resource.go     # 资源上传（multipart 流式落盘）/ 取文件（Range）/ 删除
+    ├── media.go            # ffprobe 元数据探测 + ffmpeg 调用（进度解析、错误提取）
+    ├── job.go              # 编辑任务的内存队列（并发上限 / 进度 / 清理）
+    ├── edit.go             # 编辑接口：元数据 / 胶片条 / 截取 / 抽帧 / 提音频 / 任务查询
     ├── httpx.go            # JSON / CORS / 日志等中间件
     └── task.go             # 早期内存任务演示（待被 ComfyUI 链路替换）
 ```
@@ -69,11 +76,15 @@ SQLite 文件默认在 `data/aivideoj.db`（可用 `AIVIDEOJ_DB` 覆盖）。`pn
 
 资源文件存在 `data/resources/<projectId>/`（可用 `AIVIDEOJ_RESOURCES` 覆盖），默认跟着数据库文件所在目录走。库里只存元数据，不塞 BLOB —— 视频放在 SQLite 里会让备份和迁移都变成灾难，而且没法支持 Range 拖动进度条。磁盘文件名是 `时间戳-随机后缀.扩展名`，用户原名只作为展示名存库，避免同名覆盖和路径特殊字符问题。
 
+胶片条缓存落在 `data/cache/filmstrip/`，跟着 `data/` 一起被忽略，删掉只会让时间轴下次重新抽帧。
+
 `data/` 已进 `.gitignore`。删掉它等于清空所有项目与资源，重启会自动重建空库。
 
 ## 启动
 
 需要 Node 20+、pnpm、Go 1.26+（`modernc.org/sqlite` 要求）。**构建和运行请在 Linux / WSL2 / Git Bash 下进行**，不要用 cmd。
+
+视频编辑功能另外需要 `ffmpeg` 与 `ffprobe` 在 PATH 上；装在别处时用 `AIVIDEOJ_FFMPEG` / `AIVIDEOJ_FFPROBE` 指路径。没装也能启动，只是打开编辑器会明确报「找不到 ffmpeg」。
 
 国内拉 Go 依赖需要代理，`proxy.golang.org` 直连不通时用：
 
@@ -127,6 +138,12 @@ PORT=9000 ./bin/aivideoj
 | POST | `/api/projects/{id}/resources/text` | 直接写入一段文本，body `{ "name": "...", "content": "..." }` |
 | GET | `/api/projects/{id}/resources/{rid}/file` | 取文件本体，支持 Range；`?download=1` 转附件下载 |
 | DELETE | `/api/projects/{id}/resources/{rid}` | 删除资源（记录 + 磁盘文件），返回 204 |
+| GET | `/api/projects/{id}/resources/{rid}/media` | 视频元数据 `{duration,width,height,fps,videoCodec,audioCodec,hasAudio,rotation}` |
+| GET | `/api/projects/{id}/resources/{rid}/filmstrip?frames=24&width=160` | 时间轴胶片条（横排雪碧图 JPEG，带 `X-Frame-Count`，磁盘缓存） |
+| POST | `/api/projects/{id}/resources/{rid}/clip` | 截取片段，body `{start,end,name?}` → `202 {job}` |
+| POST | `/api/projects/{id}/resources/{rid}/frame` | 抽单帧，body `{time,name?}` → `202 {job}` |
+| POST | `/api/projects/{id}/resources/{rid}/audio` | 提取音频，body `{start,end,name?}` → `202 {job}` |
+| GET | `/api/jobs/{jid}` | 编辑任务状态 `{status,progress,error,resource}` |
 | GET | `/api/videos` | 早期演示任务列表（待删） |
 | POST | `/api/videos` | 早期演示任务（待删） |
 
@@ -142,9 +159,10 @@ curl -X POST http://127.0.0.1:8080/api/projects \
 - `shotCount` / `durationSec` 目前恒为 0，镜头表还没建；前端按「>0 才显示」处理，接上镜头模块后不用改前端。
 - 名称长度上限 80 字，描述 200 字，比例只接受 `16:9 / 9:16 / 1:1 / 4:3`，由后端强校验。
 
-资源字段：`id / projectId / name / kind / ext / mime / size / url / createdAt`，`kind` 为 `video | audio | text`。
+资源字段：`id / projectId / name / kind / ext / mime / size / url / createdAt`，`kind` 为 `video | image | audio | text`。
 
-- 类型由**扩展名**判定，不看请求头的 Content-Type。白名单：视频 `mp4 m4v mov webm mkv avi`，音频 `mp3 wav m4a aac flac ogg opus`，文本 `txt md json srt vtt csv log yaml yml`。不支持的格式整批拒收并在 `errors` 里逐条说明，不影响同批其它文件。
+- 类型由**扩展名**判定，不看请求头的 Content-Type。白名单：视频 `mp4 m4v mov webm mkv avi`，图片 `jpg jpeg png webp gif bmp avif`，音频 `mp3 wav m4a aac flac ogg opus`，文本 `txt md json srt vtt csv log yaml yml`。不支持的格式整批拒收并在 `errors` 里逐条说明，不影响同批其它文件。
+- 不收 `svg`：文件是按 `Content-Type` 内联返回的，SVG 能在本站源下执行脚本，等于给上传方开了个 XSS 口子。
 - 上限：单文件 2 GiB，单次请求合计 4 GiB，手写文本 1 MiB。
 - 上传是流式的（`MultipartReader` 直接拷到磁盘），不把整个视频读进内存。
 - 删项目会级联删资源记录，并物理清掉 `data/resources/<id>/` 整个目录。
@@ -154,7 +172,16 @@ curl -X POST http://127.0.0.1:8080/api/projects \
 已落地：
 
 1. **首页项目模块** —— SQLite 存储 + 列表 / 新建 / 编辑 / 删除 / 排序；
-2. **项目内「资源」子模块** —— 视频 / 音频 / 文本上传落盘，按类型筛选、在线预览（视频可拖进度条）、下载、删除；路由 `#/p/<id>/resources`。
+2. **项目内「资源」子模块** —— 视频 / 图片 / 音频 / 文本上传落盘，按类型筛选、在线预览（视频可拖进度条、图片按原比例看大图）、下载、删除；路由 `#/p/<id>/resources`；
+3. **视频编辑器** —— 资源卡片上的铅笔图标进入，PR 式时间轴（尺标 / 胶片条 / 播放头 / 可拖入出点 / 逐帧步进 / 范围循环），三条产出：截取片段、抽取单帧、提取音频。
+
+编辑器的几个约定：
+
+- **产物一律是新资源，原片不动。** 编辑不可逆，用户要能回头看一眼原片；而且资源是不可变对象，镜头引用和工作流输入都指着它。
+- **产物统一编码**：片段 `mp4(H.264/AAC)`、音频 `m4a(AAC)`、帧 `jpg`。不沿用源容器 —— mkv/avi 前端 `<video>` 放不了，剪完还得再转一次。
+- **重编码而非 `-c copy`**：copy 只能切在关键帧上，剪 3.2 秒可能给你 5 秒。代价是慢一点，换来的是帧级准确。
+- 截取和提音频共用同一组入出点，抽帧用播放头位置；时间码可以手输（`00:03.480`、`3.5`、`0:03` 都认）。
+- 任务走异步 + 轮询（`/api/jobs/{id}`），同时最多两个 ffmpeg，队列里的显示「排队中」。
 
 还没做，按依赖顺序：
 
@@ -162,4 +189,5 @@ curl -X POST http://127.0.0.1:8080/api/projects \
 2. **工作流模板** —— 导入 API 格式 JSON + 字段映射（把节点参数映射成「提示词 / 比例 / 时长」）；
 3. **合成导出** —— 时间线排序 + ffmpeg 出片。
 
+编辑器的后续（按需要再做）：多段入出点拼一条时间线、转场、字幕轨、把时间轴缩放做进来。
 `/api/videos` 那套内存任务是最早期的脚手架，等镜头模块落地后删掉。

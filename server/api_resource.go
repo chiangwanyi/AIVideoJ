@@ -111,7 +111,7 @@ func (s *server) saveResourcePart(pid int64, part *multipart.Part) (Resource, er
 	ext := strings.ToLower(path.Ext(display))
 	kind, ok := kindOf(ext)
 	if !ok {
-		return Resource{}, fmt.Errorf("「%s」不是支持的格式，只收视频 / 音频 / 文本", display)
+		return Resource{}, fmt.Errorf("「%s」不是支持的格式，只收视频 / 图片 / 音频 / 文本", display)
 	}
 
 	stored := storedName(ext)

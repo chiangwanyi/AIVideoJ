@@ -2,11 +2,12 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import ConfirmDialog from '../components/ConfirmDialog.vue'
 import ResourceCard from '../components/ResourceCard.vue'
+import ResourceEditor from '../components/ResourceEditor.vue'
 import ResourcePreview from '../components/ResourcePreview.vue'
 import ResourceTextDialog from '../components/ResourceTextDialog.vue'
 import { api, uploadResources } from '../lib/api'
 import { formatBytes } from '../lib/format'
-import { ACCEPT_ATTR, RESOURCE_KINDS } from '../lib/resource'
+import { ACCEPT_ATTR, RESOURCE_EXT, RESOURCE_KINDS } from '../lib/resource'
 import type { Resource, ResourceKind } from '../lib/types'
 
 const props = defineProps<{ projectId: number }>()
@@ -35,6 +36,12 @@ const filtered = computed(() =>
 )
 
 const totalSize = computed(() => items.value.reduce((sum, r) => sum + r.size, 0))
+
+/** 类型说明从白名单生成，省得加了扩展名忘了改文案。 */
+const kindsText = computed(() => RESOURCE_KINDS.map((k) => k.label).join(' / '))
+const extHint = computed(() =>
+  RESOURCE_KINDS.map((k) => `${k.label} ${RESOURCE_EXT[k.key].join(' / ')}`).join(' · '),
+)
 
 async function load() {
   loading.value = true
@@ -108,6 +115,29 @@ function openPreview(r: Resource) {
   preview.open = true
 }
 
+/* ---------- 编辑器（视频时间轴） ---------- */
+
+const editor = reactive({ open: false, resource: null as Resource | null })
+
+function openEditor(r: Resource) {
+  editor.resource = r
+  editor.open = true
+}
+
+/** 编辑器产出的新资源直接插到列表头，不用等用户手动刷新。 */
+function onEdited(r: Resource) {
+  if (items.value.some((x) => x.id === r.id)) return
+  items.value = [r, ...items.value]
+  if (filter.value !== 'all' && filter.value !== r.kind) filter.value = 'all'
+  notice.value = `已生成「${r.name}」`
+}
+
+/** 编辑器关掉时补一次全量拉取：任务可能在后台跑完，列表不能停在旧状态。 */
+function onEditorClose() {
+  editor.open = false
+  void load()
+}
+
 /* ---------- 删除 ---------- */
 
 const removing = reactive({
@@ -163,7 +193,7 @@ async function submitText(payload: { name: string; content: string }) {
       <div class="min-w-0">
         <h2 class="text-[15px] font-semibold tracking-tight text-zinc-100">资源</h2>
         <p class="mt-0.5 text-[11.5px] text-zinc-500">
-          视频 / 音频 / 文本，文件落在该项目的资源目录里
+          {{ kindsText }}，文件落在该项目的资源目录里
           <template v-if="items.length">
             · <span class="font-mono">{{ items.length }}</span> 个，
             <span class="font-mono">{{ formatBytes(totalSize) }}</span>
@@ -225,7 +255,7 @@ async function submitText(payload: { name: string; content: string }) {
         <div class="min-w-0">
           <p class="text-[12.5px] text-zinc-300">拖拽文件到这里，或点击选择</p>
           <p class="mt-0.5 text-[11px] text-zinc-600">
-            视频 mp4 / mov / webm / mkv / avi · 音频 mp3 / wav / m4a / flac · 文本 txt / md / json / srt / vtt
+            {{ extHint }}
           </p>
         </div>
       </div>
@@ -294,6 +324,7 @@ async function submitText(payload: { name: string; content: string }) {
         :key="r.id"
         :resource="r"
         @open="openPreview(r)"
+        @edit="openEditor(r)"
         @remove="askRemove(r)"
       />
     </div>
@@ -319,6 +350,14 @@ async function submitText(payload: { name: string; content: string }) {
       :open="preview.open"
       :resource="preview.resource"
       @close="preview.open = false"
+    />
+
+    <ResourceEditor
+      :open="editor.open"
+      :project-id="projectId"
+      :resource="editor.resource"
+      @close="onEditorClose"
+      @created="onEdited"
     />
 
     <ResourceTextDialog

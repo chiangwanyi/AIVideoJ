@@ -17,6 +17,7 @@ const textError = ref('')
 
 const panelWidth = computed(() => {
   if (props.resource?.kind === 'video') return 'w-[min(920px,94vw)]'
+  if (props.resource?.kind === 'image') return 'w-[min(1000px,94vw)]'
   if (props.resource?.kind === 'audio') return 'w-[min(480px,92vw)]'
   return 'w-[min(720px,92vw)]'
 })
@@ -108,6 +109,15 @@ onUnmounted(() => document.removeEventListener('keydown', onKey))
             autoplay
             playsinline
             class="max-h-[72vh] w-full bg-black"
+          />
+
+          <!-- 图片：contain 保留原比例，别把 9:16 的图裁成 16:9 -->
+          <img
+            v-else-if="resource.kind === 'image'"
+            :key="resource.url"
+            :src="resource.url"
+            :alt="resource.name"
+            class="max-h-[74vh] w-full bg-black object-contain"
           />
 
           <div v-else-if="resource.kind === 'audio'" class="px-5 py-6">

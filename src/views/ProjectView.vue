@@ -177,7 +177,7 @@ const PENDING_DESC: Record<string, string> = {
                 class="rounded-lg border border-violet-500/25 bg-violet-500/[0.07] px-3 py-2.5 transition hover:border-violet-500/45 hover:bg-violet-500/[0.11]"
               >
                 <p class="text-[12px] text-zinc-200">资源</p>
-                <p class="mt-0.5 text-[11px] text-zinc-500">上传视频 / 音频 / 文本，供工作流引用</p>
+                <p class="mt-0.5 text-[11px] text-zinc-500">上传视频 / 图片 / 音频 / 文本，供工作流引用</p>
               </a>
               <div
                 v-for="item in NAV.filter((n) => n.pending)"

@@ -9,6 +9,7 @@ const props = defineProps<{ resource: Resource }>()
 const emit = defineEmits<{
   open: []
   remove: []
+  edit: []
 }>()
 
 /** 音频没有封面，用一组稳定的假波形当视觉识别 —— 别让整个列表全是同款图标。 */
@@ -36,6 +37,15 @@ const extLabel = computed(() => props.resource.ext.replace('.', '').toUpperCase(
         preload="metadata"
         muted
         playsinline
+        class="size-full object-cover"
+      />
+
+      <!-- 图片：直接铺满当封面；透明 PNG 落在深底上还算能看 -->
+      <img
+        v-else-if="resource.kind === 'image'"
+        :src="resource.url"
+        :alt="resource.name"
+        loading="lazy"
         class="size-full object-cover"
       />
 
@@ -79,9 +89,9 @@ const extLabel = computed(() => props.resource.ext.replace('.', '').toUpperCase(
         {{ kindLabel(resource.kind) }}
       </span>
 
-      <!-- 视频 / 音频：播放提示 -->
+      <!-- 视频 / 音频：播放提示；图片点开是大图，不需要播放符号 -->
       <div
-        v-if="resource.kind !== 'text'"
+        v-if="resource.kind === 'video' || resource.kind === 'audio'"
         class="pointer-events-none absolute inset-0 grid place-items-center opacity-0 transition group-hover:opacity-100"
       >
         <span class="grid size-9 place-items-center rounded-full border border-white/25 bg-black/55 backdrop-blur-sm">
@@ -90,6 +100,19 @@ const extLabel = computed(() => props.resource.ext.replace('.', '').toUpperCase(
           </svg>
         </span>
       </div>
+
+      <button
+        v-if="resource.kind === 'video'"
+        type="button"
+        class="absolute right-9 top-2 grid size-6 place-items-center rounded-md border border-white/15 bg-black/55 text-zinc-300 opacity-0 backdrop-blur-sm transition hover:bg-violet-600/90 hover:text-white focus-visible:opacity-100 group-hover:opacity-100"
+        aria-label="编辑视频（时间轴）"
+        title="编辑：截取 / 抽帧 / 提音频"
+        @click.stop="emit('edit')"
+      >
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M4 20h4L20 8l-4-4L4 16v4zM14 6l4 4" />
+        </svg>
+      </button>
 
       <button
         type="button"
