@@ -11,15 +11,13 @@
     "build": "vue-tsc -b && vite build",
     "preview": "vite preview",
     "typecheck": "vue-tsc -b",
-    "go:build": "cd server && go build -o bin/aivideoj ./cmd/aivideoj",
-    "tauri": "tauri"
+    "go:build": "cd server && go build -o bin/aivideoj ./cmd/aivideoj"
   },
   "dependencies": {
     "vue": "^3.5.46"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.5",
-    "@tauri-apps/cli": "^2.12.6",
     "@types/node": "^26.6.6",
     "@vitejs/plugin-vue": "^6.0.11",
     "@vue/tsconfig": "^0.9.1",

@@ -32,28 +32,11 @@ export class ApiError extends Error {
   }
 }
 
-/**
- * 后端基址前缀。浏览器里前端和 Go 同源，留空即可；
- * 嵌入式壳（Tauri / APK）里前端来自壳自己的源，Go 在 loopback 另一个端口上，
- * 必须显式指过去，否则相对路径 /api 会打到壳的资源协议上。
- */
-let apiBase = ''
-
-export function setApiBase(base: string) {
-  apiBase = base.replace(/\/+$/, '')
-}
-
-/** 相对路径 → 真实 URL。已经是绝对地址的原样返回。 */
-function apiUrl(path: string): string {
-  if (!apiBase || /^[a-z]+:\/\//i.test(path)) return path
-  return apiBase + path
-}
-
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
   const headers = new Headers(init?.headers)
   if (init?.body) headers.set('Content-Type', 'application/json')
 
-  const res = await fetch(apiUrl(url), { ...init, headers })
+  const res = await fetch(url, { ...init, headers })
 
   if (res.status === 204) return undefined as T
 
@@ -311,15 +294,11 @@ export interface EditRangeInput {
 
 /** 时间轴上的胶片条：一张横排雪碧图，由后端 ffmpeg 抽帧拼出来并缓存 */
 export function filmstripURL(projectId: number, id: number, frames = 24, width = 160): string {
-  return apiUrl(
-    `/api/projects/${projectId}/resources/${id}/filmstrip?frames=${frames}&width=${width}`,
-  )
+  return `/api/projects/${projectId}/resources/${id}/filmstrip?frames=${frames}&width=${width}`
 }
 
 export function resourceFileURL(projectId: number, id: number, download = false): string {
-  return apiUrl(
-    `/api/projects/${projectId}/resources/${id}/file${download ? '?download=1' : ''}`,
-  )
+  return `/api/projects/${projectId}/resources/${id}/file${download ? '?download=1' : ''}`
 }
 
 /**
@@ -336,7 +315,7 @@ export function uploadResources(
     for (const f of files) form.append('files', f, f.name)
 
     const xhr = new XMLHttpRequest()
-    xhr.open('POST', apiUrl(`/api/projects/${projectId}/resources`))
+    xhr.open('POST', `/api/projects/${projectId}/resources`)
 
     xhr.upload.addEventListener('progress', (e) => {
       if (e.lengthComputable) onProgress?.(Math.round((e.loaded / e.total) * 100))

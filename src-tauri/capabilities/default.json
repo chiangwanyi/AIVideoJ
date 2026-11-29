@@ -1,6 +1,0 @@
-{
-  "identifier": "default",
-  "description": "壳不需要任何插件权限：前端只对 loopback 发 HTTP。",
-  "windows": ["main"],
-  "permissions": ["core:default"]
-}

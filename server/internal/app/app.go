@@ -1,7 +1,6 @@
 // Package app 负责进程级装配：读配置、开数据库、准备资源目录、起监听、优雅关闭。
 //
 // 这里不含业务，也不写 SQL 和 HTTP handler —— 只是把 store / api 接起来。
-// 两个入口（桌面可执行文件、Android 的 c-shared 库）共用这一层的 Start。
 package app
 
 import (
@@ -21,11 +20,7 @@ import (
 	"aivideoj/server/internal/store"
 )
 
-// Config 是一次运行所需的全部外部输入。
-//
-// 桌面入口从环境变量拼（见 DefaultConfig）；嵌入式入口（Android 上的
-// c-shared 库）由宿主进程显式给出——手机上进程 cwd 不可控，相对路径
-// 写不进去，数据目录必须由宿主传进来。
+// Config 是一次运行所需的全部外部输入，从环境变量拼（见 DefaultConfig）。
 type Config struct {
 	// Addr 监听地址，形如 ":8080" 或 "127.0.0.1:18080"。空则 ":0" 随机端口。
 	Addr string
@@ -33,8 +28,7 @@ type Config struct {
 	DBPath string
 	// ResourceDir 资源根目录。空则取 DBPath 同级的 resources/。
 	ResourceDir string
-	// DistDirs 前端构建产物候选目录，按顺序取第一个存在的。空则不托管前端——
-	// 嵌入式场景下前端在 APK 里，由 WebView 自己加载，Go 只管 /api。
+	// DistDirs 前端构建产物候选目录，按顺序取第一个存在的。空则不托管前端。
 	DistDirs []string
 	// SkillsDir 技能根目录（内含 <id>/SKILL.md）。空则按 candidates 顺序探测。
 	SkillsDir string

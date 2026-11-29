@@ -481,7 +481,7 @@ const plans = {
       <section v-else-if="section === 'comfyui'">
         <p class="flex items-baseline gap-2 text-[12px] leading-relaxed text-fg-subtle">
           <span class="shrink-0 rounded bg-amber-500/15 px-1.5 py-px text-[10px] text-warning">待接入</span>
-          生成链路的目标服务。地址可填本机或局域网，手机端填远程地址即可。当前只有早期内存任务，
+          生成链路的目标服务。地址可填本机或局域网内的另一台机器。当前只有早期内存任务，
           还没有真正的 /prompt 调用。
         </p>
         <ul class="mt-4 space-y-2.5">

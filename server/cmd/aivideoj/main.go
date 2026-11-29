@@ -1,7 +1,4 @@
-//go:build !cshared
-
-// 桌面 / 服务端入口。嵌入式（Android 的 c-shared 库）走同目录的 cshared.go，
-// 两个入口共用 internal/app 里的 Start。
+// 服务端入口：起 HTTP 服务，收到信号后优雅关闭。
 package main
 
 import (

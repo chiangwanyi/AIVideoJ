@@ -74,8 +74,7 @@ AIVideoJ/                   # ← npm/pnpm 项目根，依赖装在根 node_modu
 │   └── h3-prompt-zh/       # MiniMax H3 英文提示词 → 中文翻译（带 prompt-translate-zh 标签，分镜详情页的「译成中文」用它）
 └── server/                     # ← Go 模块，自带 go.mod，与 Node 构建完全解耦
     ├── cmd/aivideoj/
-    │   ├── main.go             # 桌面 / 服务端入口（信号处理）
-    │   └── cshared.go          # Android 的 c-shared 入口（AIVideojStart 等导出）
+    │   └── main.go             # 服务端入口（信号处理）
     └── internal/
         ├── app/                # 进程装配：Config / DefaultConfig / Start / 关闭
         │   ├── app.go
@@ -209,46 +208,12 @@ pnpm run go:build        # 产出 server/bin/aivideoj（go build ./cmd/aivideoj�
 PORT=9000 ./bin/aivideoj
 ```
 
-## APP 化（Tauri 2 · Android）
-
-后端可以不改代码地被编成动态库，塞进 APK 里在进程内跑。一条命令出包（已签名）：
-
-```bash
-bash scripts/build-android-apk.sh arm64
-# → build/apk/aivideoj-0.1.0-arm64.apk（约 18MB：Go 11.7MB + 壳 4MB）
-```
-
-只编 Go 库的话是 `scripts/build-android-go.sh arm64` →
-`jniLibs/arm64-v8a/libaivideoj.so`。
-
-壳在 `src-tauri/`，只负责 dlopen 这个库和开窗口，不含业务逻辑。工具链装法
-（Rust 走 TUNA、SDK/NDK 用户级安装不需要 sudo）、签名密钥放哪、Gradle 镜像、
-`compileSdk` 从模板的 37 降到 36 的原因，以及全部已知坑都在
-[`src-tauri/README.md`](src-tauri/README.md)。
-
-APK 里**不塞 ffmpeg**：移动端不做剪辑 / 抽帧 / 拆音频。但入口**不删**——
-资源菜单里「编辑视频」置灰标注「暂不开放」，点开说明原因和替代路径；
-深链 `#/m/…/edit` 落到同一张说明页，不会把后端那句「找不到 ffmpeg」甩给用户。
-开关在 `src/mobile/editing.ts` 的 `MOBILE_EDITING_ENABLED`，以后内置 ffmpeg
-或接远端转码时改一处即可，桌面端不受影响。
-
-桌面端仍按 `GET /api/capabilities` 探测：没有 ffmpeg 时隐藏编辑入口。
-ComfyUI 和大模型本来就是 HTTP 服务，移动端填远程地址即可。
-
-`server/internal/app` 是两种跑法的共同入口：桌面从环境变量拼配置（`DefaultConfig`），
-嵌入式由宿主显式传数据目录（Android 上进程 cwd 不可控，相对路径写不了数据）。
-用 `-tags cshared` 编出 c-shared 库，导出 `AIVideojStart` / `AIVideojAddr` /
-`AIVideojStop`。
-
-嵌入式下前端和 Go 不同源（`tauri.localhost` vs `127.0.0.1:18080`），
-`src/lib/api.ts` 的 `setApiBase()` 负责切基址，浏览器里行为不变。
-
 ## API
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
 | GET | `/api/health` | 健康检查 |
-| GET | `/api/capabilities` | 当前部署的能力，返回 `{ editing, editingReason? }`；没有 ffmpeg 时 `editing:false`。桌面端据此隐藏编辑入口，移动端固定走 `MOBILE_EDITING_ENABLED` 开关 |
+| GET | `/api/capabilities` | 当前部署的能力，返回 `{ editing, editingReason? }`；没有 ffmpeg 时 `editing:false`，前端据此隐藏编辑入口 |
 | GET | `/api/projects?sort=updated\|created\|name` | 项目列表，返回 `{ items: [...] }` |
 | POST | `/api/projects` | 新建项目，body `{ "name": "...", "description": "...", "defaultRatio": "16:9" }` |
 | GET | `/api/projects/{id}` | 单个项目 |
@@ -327,7 +292,7 @@ curl -X POST http://127.0.0.1:8080/api/projects \
 1. **首页项目模块** —— SQLite 存储 + 列表 / 新建 / 编辑 / 删除 / 排序；
 2. **项目内「资源」子模块** —— 视频 / 图片 / 音频 / 文本上传落盘，按类型筛选、在线预览（视频可拖进度条、图片按原比例看大图）、下载、删除；路由 `#/p/<id>/resources`；
 3. **项目内「分镜」子模块** —— 分镜 CRUD、拖拽排序、候选版本管理（挂资源 / 切换主版本 / 移除候选）、计划时长与成片时长统计；路由 `#/p/<id>/shots`；
-   分镜详情是**独立页面**（`#/p/<id>/shots/<sid>`）而不是弹窗：顶部一条参数卡（类型 / 比例 / 计划时长 / 创建 / 提示词资源）；详情页不再挂候选（T2VA 本来就没有候选，其余类型的成片片段统一在「资源」里管）；类型为 `T2VA` 时下面是**两个 Tab**的提示词区 —— Tab1「英文原文」是可编辑的 textarea（直接喂模型的那一份，保留原始换行）；Tab2「中英对照」不用 textarea，而是 `components/BilingualPromptTable.vue` 画的逐句对照表：英文按句号切句一句一行，右边同一行就是这句的中文，中文单元格 `contenteditable(plaintext-only)` 可点进去直接改（回车不加行、粘贴落成纯文本、按原行号原位回写）。两侧共用**同一个滚动容器**，所以同步滚动是布局的副产品、零误差；句数与行数不一致时表头会打黄条告警（错位比缺译更难发现）。原文与译文都**自动保存**（停止输入 700ms 落库，页面显示保存状态），译文翻完立即入库；移动端 `#/m` 复用同一个对照表组件；
+   分镜详情是**独立页面**（`#/p/<id>/shots/<sid>`）而不是弹窗：顶部一条参数卡（类型 / 比例 / 计划时长 / 创建 / 提示词资源）；详情页不再挂候选（T2VA 本来就没有候选，其余类型的成片片段统一在「资源」里管）；类型为 `T2VA` 时下面是**两个 Tab**的提示词区 —— Tab1「英文原文」是可编辑的 textarea（直接喂模型的那一份，保留原始换行）；Tab2「中英对照」不用 textarea，而是 `components/BilingualPromptTable.vue` 画的逐句对照表：英文按句号切句一句一行，右边同一行就是这句的中文，中文单元格 `contenteditable(plaintext-only)` 可点进去直接改（回车不加行、粘贴落成纯文本、按原行号原位回写）。两侧共用**同一个滚动容器**，所以同步滚动是布局的副产品、零误差；句数与行数不一致时表头会打黄条告警（错位比缺译更难发现）。原文与译文都**自动保存**（停止输入 700ms 落库，页面显示保存状态），译文翻完立即入库；
 4. **视频编辑器** —— 资源卡片上的铅笔图标进入，PR 式时间轴（尺标 / 胶片条 / 播放头 / 可拖入出点 / 逐帧步进 / 范围循环），三条产出：截取片段、抽取单帧、提取音频；
 5. **设置分区** —— 首页左侧边栏里「项目 / 大模型 / ComfyUI / Agent SKILL / 通用配置」并列同级，路由 `#/settings/:section`：
    - **大模型**：配置多条 OpenAI 兼容接入（DeepSeek / 通义 / Kimi / 智谱 / OpenAI / Ollama / 自定义中转），支持连通性测试、切换生效配置、带着旧 key 编辑；
