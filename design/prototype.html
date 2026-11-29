@@ -143,7 +143,7 @@
                      radial-gradient(circle at 75% 80%,rgba(255,255,255,.12),transparent 45%);
   }
 
-  /* ---------- 镜头网格 ---------- */
+  /* ---------- 分镜网格 ---------- */
   .shot-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(212px,1fr));gap:12px}
   .shot{
     background:var(--surface);border:1px solid var(--line);border-radius:10px;overflow:hidden;
@@ -341,7 +341,7 @@ const db = {
   shots: {
     p1: [
       { id:'s1', no:'01', name:'港口远景', prompt:'雨夜港口，巨大货轮剪影，霓虹倒影在水面，缓慢横移', wf:'I2V 首帧', status:'ok', dur:'5s', takes:3, art:'fog', seed:884211, res:'1920×1080' },
-      { id:'s2', no:'02', name:'街巷推进', prompt:'狭窄巷道，湿滑地面反光，镜头低角度前推，蒸汽从井盖升起', wf:'T2V 基础', status:'ok', dur:'5s', takes:5, art:'neon', seed:120934, res:'1920×1080' },
+      { id:'s2', no:'02', name:'街巷推进', prompt:'狭窄巷道，湿滑地面反光，分镜低角度前推，蒸汽从井盖升起', wf:'T2V 基础', status:'ok', dur:'5s', takes:5, art:'neon', seed:120934, res:'1920×1080' },
       { id:'s3', no:'03', name:'主角侧脸', prompt:'亚洲男性，短发，侧逆光，霓虹在脸上游走，特写，浅景深', wf:'Ref2VA 参考', status:'ok', dur:'4s', takes:2, art:'rose', seed:553102, res:'1920×1080' },
       { id:'s4', no:'04', name:'天台俯瞰', prompt:'从楼顶俯瞰城市，雨丝，远处全息广告牌闪烁，极缓慢上升', wf:'T2V 基础', status:'run', dur:'6s', takes:0, art:'ice', seed:771045, res:'1920×1080', prog:0.62 },
       { id:'s5', no:'05', name:'追逐 · 车灯', prompt:'车灯在雨幕中穿过街道，横向跟随，运动模糊，高对比', wf:'T2V 基础', status:'idle', dur:'5s', takes:0, art:'sun', seed:null, res:'1920×1080' },
@@ -365,11 +365,11 @@ const db = {
     { id:'w2', name:'I2V 首帧驱动', desc:'首帧图 + 文本，保证构图一致性', nodes:18, models:'wan2.2_i2v + CLIP', used:'1 小时前', tag:'图生视频' },
     { id:'w3', name:'Ref2VA 参考图', desc:'角色/风格参考，多图参考锁人设', nodes:26, models:'ref2va + IPAdapter', used:'昨天', tag:'参考生视频' },
     { id:'w4', name:'超分 · 2× 放大', desc:'ESRGAN 放大，用于成片输出', nodes:9, models:'RealESRGAN_x2', used:'3 天前', tag:'后处理' },
-    { id:'w5', name:'补帧 · 24→60', desc:'RIFE 插帧，运动镜头用', nodes:7, models:'rife47', used:'3 天前', tag:'后处理' },
-    { id:'w6', name:'口型同步 · LatentSync', desc:'音频驱动口型，对话镜头', nodes:21, models:'latentsync', used:'上周', tag:'音频驱动' },
+    { id:'w5', name:'补帧 · 24→60', desc:'RIFE 插帧，运动分镜用', nodes:7, models:'rife47', used:'3 天前', tag:'后处理' },
+    { id:'w6', name:'口型同步 · LatentSync', desc:'音频驱动口型，对话分镜', nodes:21, models:'latentsync', used:'上周', tag:'音频驱动' },
   ],
   queue: [
-    { id:'q1', title:'镜头 04 · 天台俯瞰', wf:'T2V 基础 · Wan 2.2', prog:0.62, eta:'约 1 分 20 秒', state:'run' },
+    { id:'q1', title:'分镜 04 · 天台俯瞰', wf:'T2V 基础 · Wan 2.2', prog:0.62, eta:'约 1 分 20 秒', state:'run' },
     { id:'q2', title:'超分 · 港口远景', wf:'超分 2× 放大', prog:0.15, eta:'排队中', state:'wait' },
   ],
 };
@@ -432,7 +432,7 @@ function renderProjects(){
         <div class="proj-name">${p.name}</div>
         <div class="proj-desc">${p.desc}</div>
         <div class="proj-foot">
-          <span>${p.shots} 个镜头</span><i class="sep"></i>
+          <span>${p.shots} 个分镜</span><i class="sep"></i>
           <span>${p.duration}</span><i class="sep"></i>
           <span style="margin-left:auto">${p.updated}</span>
         </div>
@@ -456,7 +456,7 @@ function renderProjects(){
     <div class="page-head">
       <div>
         <div class="page-title">项目</div>
-        <div class="page-sub">一个项目 = 一组镜头 + 素材 + 一条成片时间线</div>
+        <div class="page-sub">一个项目 = 一组分镜 + 素材 + 一条成片时间线</div>
       </div>
       <div class="right">
         <div class="seg" style="width:150px">
@@ -476,7 +476,7 @@ function renderProjects(){
 
 function renderSidebar(p){
   const items = [
-    ['shots','镜头', (db.shots[p.id]||[]).length, 'grid'],
+    ['shots','分镜', (db.shots[p.id]||[]).length, 'grid'],
     ['composer','生成', null, 'spark'],
     ['assets','素材库', db.assets[p.id]?.length || 0, 'folder'],
     ['workflows','工作流', db.workflows.length, 'layers'],
@@ -502,18 +502,18 @@ function renderShots(p){
   const shots = db.shots[p.id] || [];
   if(!shots.length){
     return `<div class="panel"><div class="empty">
-      这个项目还没有镜头。<br><br>
-      <button class="btn btn-primary" data-act="tab" data-tab="composer">${icon('plus','',14)} 生成第一个镜头</button>
+      这个项目还没有分镜。<br><br>
+      <button class="btn btn-primary" data-act="tab" data-tab="composer">${icon('plus','',14)} 生成第一个分镜</button>
     </div></div>`;
   }
   const head = `<div class="page-head">
     <div>
       <div class="page-title">${p.name}</div>
-      <div class="page-sub">${shots.length} 个镜头 · 已出片 ${shots.filter(s=>s.status==='ok').length} 个 · 预计成片 ${p.duration}</div>
+      <div class="page-sub">${shots.length} 个分镜 · 已出片 ${shots.filter(s=>s.status==='ok').length} 个 · 预计成片 ${p.duration}</div>
     </div>
     <div class="right">
       <button class="btn" data-act="tab" data-tab="export">${icon('cut','',14)} 去合成</button>
-      <button class="btn btn-primary" data-act="tab" data-tab="composer">${icon('plus','',14)} 新镜头</button>
+      <button class="btn btn-primary" data-act="tab" data-tab="composer">${icon('plus','',14)} 新分镜</button>
     </div>
   </div>`;
 
@@ -531,7 +531,7 @@ function renderShots(p){
     </div>`).join('');
 
   return head + `<div class="shot-grid">${grid}</div>
-    <div class="hint" style="margin-top:16px">${icon('spark','',13)} 点镜头卡片查看详情与候选版本；同一镜头的多次生成会沉淀为「候选」，不会互相覆盖。</div>`;
+    <div class="hint" style="margin-top:16px">${icon('spark','',13)} 点分镜卡片查看详情与候选版本；同一分镜的多次生成会沉淀为「候选」，不会互相覆盖。</div>`;
 }
 
 function renderComposer(p){
@@ -539,7 +539,7 @@ function renderComposer(p){
   const refs = (db.assets[p.id]||[]).filter(a=>a.type==='图片').slice(0,3);
   return `
   <div class="page-head">
-    <div><div class="page-title">生成镜头</div>
+    <div><div class="page-title">生成分镜</div>
     <div class="page-sub">选工作流 → 填参数 → 提交到 ComfyUI 队列</div></div>
   </div>
   <div class="composer">
@@ -569,7 +569,7 @@ function renderComposer(p){
 
       <div class="field">
         <div class="label">提示词 <span class="req">*</span></div>
-        <textarea rows="3" placeholder="描述画面内容、镜头运动、光线与质…">雨夜港口，巨大货轮剪影，霓虹倒影在水面，缓慢横移</textarea>
+        <textarea rows="3" placeholder="描述画面内容、分镜运动、光线与质…">雨夜港口，巨大货轮剪影，霓虹倒影在水面，缓慢横移</textarea>
       </div>
 
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
@@ -597,7 +597,7 @@ function renderComposer(p){
 
       <div class="divider"></div>
       <div style="display:flex;align-items:center;gap:8px">
-        <button class="btn btn-primary" style="height:34px;padding:0 18px" data-act="generate">${icon('spark','',14)} 生成镜头</button>
+        <button class="btn btn-primary" style="height:34px;padding:0 18px" data-act="generate">${icon('spark','',14)} 生成分镜</button>
         <button class="btn" style="height:34px" data-act="noop">存为预设</button>
         <span style="margin-left:auto;font-size:11px;color:#5d5d6c">预计 2 分 40 秒</span>
       </div>
@@ -699,7 +699,7 @@ function renderExport(p){
   return `
   <div class="page-head">
     <div><div class="page-title">合成导出</div>
-    <div class="page-sub">镜头顺序即成片顺序，可拖拽调整</div></div>
+    <div class="page-sub">分镜顺序即成片顺序，可拖拽调整</div></div>
     <div class="right">
       <button class="btn" data-act="noop">${icon('play','',14)} 预览</button>
       <button class="btn btn-primary" data-act="noop">${icon('dl','',14)} 导出 MP4</button>
@@ -900,12 +900,12 @@ function doGenerate(){
   const arr = db.shots[p.id] || (db.shots[p.id]=[]);
   const no = String(arr.length+1).padStart(2,'0');
   const arts = ['fog','neon','sun','jade','rose','steel','amber','ice'];
-  const shot = { id:'s'+Date.now(), no, name:'新镜头', prompt:'雨夜港口，巨大货轮剪影，霓虹倒影在水面，缓慢横移',
+  const shot = { id:'s'+Date.now(), no, name:'新分镜', prompt:'雨夜港口，巨大货轮剪影，霓虹倒影在水面，缓慢横移',
     wf: state.wf==='w1'?'T2V 基础':state.wf==='w2'?'I2V 首帧':'Ref2VA 参考',
     status:'run', dur:state.dur+'s', takes:0, art:arts[arr.length%arts.length], seed:null, res:'1920×1080', prog:0.02 };
   arr.push(shot);
   p.shots = arr.length;
-  db.queue.unshift({ id:'q'+Date.now(), title:`镜头 ${no} · 新镜头`, wf:'T2V 基础 · Wan 2.2', prog:0.02, eta:'约 2 分 40 秒', state:'run' });
+  db.queue.unshift({ id:'q'+Date.now(), title:`分镜 ${no} · 新分镜`, wf:'T2V 基础 · Wan 2.2', prog:0.02, eta:'约 2 分 40 秒', state:'run' });
   state.tab='shots';
   render();
   tick(shot);

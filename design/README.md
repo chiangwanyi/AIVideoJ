@@ -6,9 +6,9 @@
 
 生成能力在 ComfyUI，AIVideoJ 不重复造。价值集中在三件 ComfyUI 自己不做的事：
 
-1. **组织**：以项目为单位管理素材、镜头、参数、产出，跨会话可追溯。
+1. **组织**：以项目为单位管理素材、分镜、参数、产出，跨会话可追溯。
 2. **复用**：把 ComfyUI 工作流包装成「带参数表单的模板」，非节点党也能用。
-3. **收口**：镜头有了之后，排序、配乐、导出成片。
+3. **收口**：分镜有了之后，排序、配乐、导出成片。
 
 所以 AIVideoJ 本质是一个 **本地优先的素材/任务管理器 + ComfyUI 客户端 + ffmpeg 封装**，不是又一个生成前端。
 
@@ -16,8 +16,8 @@
 
 ```
 项目列表  #/
-└── 项目  #/:pid/shots           镜头网格（默认落地页）
-     ├── #/:pid/composer         生成镜头：选工作流 → 参数 → 提交
+└── 项目  #/:pid/shots           分镜网格（默认落地页）
+     ├── #/:pid/composer         生成分镜：选工作流 → 参数 → 提交
      ├── #/:pid/assets           素材库：图片/视频/音频/产出
      ├── #/:pid/workflows        工作流模板管理
      └── #/:pid/export           合成导出：时间线 + ffmpeg
@@ -26,9 +26,9 @@
 
 设计取舍：
 
-- **落地页是镜头，不是表单。** 用户回到项目想先看"我做到哪了"，不是先看输入框。
-- **生成是项目内动作**，不是全局动作。所有产出必须能挂回某个项目、某个镜头。
-- **任务队列是全局常驻抽屉**，不占主区域。跑长任务时用户照样能改别的镜头。
+- **落地页是分镜，不是表单。** 用户回到项目想先看"我做到哪了"，不是先看输入框。
+- **生成是项目内动作**，不是全局动作。所有产出必须能挂回某个项目、某个分镜。
+- **任务队列是全局常驻抽屉**，不占主区域。跑长任务时用户照样能改别的分镜。
 - **不提供"素材库（全局）"页面。** 素材属于项目，跨项目复用用「引用」而不是「共享目录」，否则目录结构会被搞乱。
 
 ## 3. 数据模型
@@ -44,7 +44,7 @@ Timeline  { projectId, items: [{ shotId, takeId, in, out, transition }], audioId
 Task      { id, projectId, shotId?, workflowId, promptId, state, progress, startedAt }
 ```
 
-**Shot / Take 分离是关键。** 一个镜头抽 5 次，产出 5 条 Take，共享同一个 prompt 与工作流，只有 seed/参数不同。谁做主版本是 Take 上的标志位，不是覆盖文件。做成"再生成就覆盖上一个视频"的产品，用户三天内就会开始骂人。
+**Shot / Take 分离是关键。** 一个分镜抽 5 次，产出 5 条 Take，共享同一个 prompt 与工作流，只有 seed/参数不同。谁做主版本是 Take 上的标志位，不是覆盖文件。做成"再生成就覆盖上一个视频"的产品，用户三天内就会开始骂人。
 
 ## 4. 状态机
 
@@ -78,7 +78,7 @@ GET    /api/projects
 POST   /api/projects
 GET    /api/projects/:id
 GET    /api/projects/:id/shots
-POST   /api/projects/:id/shots          # 创建镜头并投递到 ComfyUI
+POST   /api/projects/:id/shots          # 创建分镜并投递到 ComfyUI
 POST   /api/shots/:id/regenerate
 GET    /api/projects/:id/assets
 POST   /api/projects/:id/assets         # multipart 上传
@@ -94,7 +94,7 @@ POST   /api/projects/:id/export         # 调 ffmpeg 合成
 1. **存储层先做对**：SQLite + 磁盘目录约定（`projects/<id>/{assets,shots,out}`）。这一步错了后面全要返工。
 2. **ComfyUI 真实链路**：导一个能跑的文生视频工作流，打通 提交 → WS 进度 → 取产物 回写 Take。这是整个产品的命门，先验证它。
 3. **工作流字段映射 UI**。做完第 2 步你会发现参数硬编码无法扩展。
-4. **ffmpeg 合成**：镜头按序 concat，先不做转场。
+4. **ffmpeg 合成**：分镜按序 concat，先不做转场。
 5. 最后才是素材库标签、搜索、多项目切换这类体验层。
 
 ## 8. 原型里刻意没做的

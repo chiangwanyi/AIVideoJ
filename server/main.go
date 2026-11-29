@@ -92,7 +92,7 @@ func main() {
 	mux.HandleFunc("POST /api/projects/{id}/resources/{rid}/audio", s.audioResource)
 	mux.HandleFunc("GET /api/jobs/{jid}", s.getJob)
 
-	// 镜头与候选：镜头排序即成片顺序，候选是同一镜头的多个版本
+	// 分镜与候选：分镜排序即成片顺序，候选是同一分镜的多个版本
 	mux.HandleFunc("GET /api/projects/{id}/shots", s.listShots)
 	mux.HandleFunc("POST /api/projects/{id}/shots", s.createShot)
 	mux.HandleFunc("POST /api/projects/{id}/shots/reorder", s.reorderShots)

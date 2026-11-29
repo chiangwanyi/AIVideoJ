@@ -19,13 +19,13 @@ export type ProjectTab = (typeof PROJECT_TABS)[number]
 export const RATIOS = ['16:9', '9:16', '1:1', '4:3'] as const
 export type Ratio = (typeof RATIOS)[number]
 
-/** 镜头类型：决定生成时走哪套模板、需要哪些输入素材。顺序即界面顺序。 */
+/** 分镜类型：决定生成时走哪套模板、需要哪些输入素材。顺序即界面顺序。 */
 export const SHOT_TYPES = ['I2VA', 'T2VA', 'Ref2VA'] as const
 export type ShotType = (typeof SHOT_TYPES)[number]
 
 export const SHOT_TYPE_META: Record<ShotType, { label: string; hint: string }> = {
-  I2VA: { label: '图生视频', hint: '以一张首帧图起手，画面从这里长出来。生成前要给镜头挂首帧参考图。' },
-  T2VA: { label: '文生视频', hint: '只靠提示词生成画面，不需要额外素材。适合空镜、氛围镜头。' },
+  I2VA: { label: '图生视频', hint: '以一张首帧图起手，画面从这里长出来。生成前要给分镜挂首帧参考图。' },
+  T2VA: { label: '文生视频', hint: '只靠提示词生成画面，不需要额外素材。适合空镜、氛围类分镜。' },
   Ref2VA: { label: '参考生视频', hint: '用参考图锁定人物与场景，再按提示词生成。角色连续性的主要手段。' },
 }
 
@@ -94,7 +94,7 @@ export interface EditJob {
   finishedAt: string
 }
 
-/** 候选：同一个镜头的一次完整产出，指向一条视频资源。主版本是候选上的标志位。 */
+/** 候选：同一个分镜的一次完整产出，指向一条视频资源。主版本是候选上的标志位。 */
 export interface ShotTake {
   id: number
   shotId: number
@@ -110,7 +110,7 @@ export interface ShotTake {
   createdAt: string
 }
 
-/** 镜头：成片的最小单位，position 决定成片顺序（从 1 连续排列）。 */
+/** 分镜：成片的最小单位，position 决定成片顺序（从 1 连续排列）。 */
 export interface Shot {
   id: number
   projectId: number

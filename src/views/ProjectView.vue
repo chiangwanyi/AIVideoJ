@@ -23,7 +23,7 @@ async function loadProject() {
 
 onMounted(loadProject)
 
-// 镜头增删会改动 shotCount / durationSec，回到概览时补一次，别让统计停在旧值
+// 分镜增删会改动 shotCount / durationSec，回到概览时补一次，别让统计停在旧值
 watch(
   () => props.tab,
   (tab) => {
@@ -40,7 +40,7 @@ const NAV: { key: ProjectTab; label: string; icon: string; pending?: boolean }[]
   },
   {
     key: 'shots',
-    label: '镜头',
+    label: '分镜',
     icon: 'M4 5h16v14H4zM8 5v14M16 5v14M4 9h4M4 15h4M16 9h4M16 15h4',
   },
   {
@@ -166,7 +166,7 @@ const PENDING_DESC: Record<string, string> = {
           <!-- 资源 -->
           <ProjectResources v-if="tab === 'resources'" :project-id="id" />
 
-          <!-- 镜头 -->
+          <!-- 分镜 -->
           <ProjectShots
             v-else-if="tab === 'shots'"
             :project-id="id"
@@ -197,7 +197,7 @@ const PENDING_DESC: Record<string, string> = {
                 class="rounded-lg border border-violet-500/25 bg-violet-500/[0.07] px-3 py-2.5 transition hover:border-violet-500/45 hover:bg-violet-500/[0.11]"
               >
                 <p class="text-[12px] text-fg">
-                  镜头
+                  分镜
                   <span v-if="project.shotCount" class="ml-1 font-mono text-[11px] text-fg-muted">
                     {{ project.shotCount }}
                   </span>

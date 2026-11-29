@@ -9,12 +9,12 @@ import (
 	"unicode/utf8"
 )
 
-// 镜头（Shot）是成片的最小编排单位，候选（Take）是同一镜头的多次产出。
+// 分镜（Shot）是成片的最小编排单位，候选（Take）是同一分镜的多次产出。
 //
-// 为什么拆成两张表而不是「一个镜头一个视频」：
+// 为什么拆成两张表而不是「一个分镜一个视频」：
 //   - 一次生成不满意就覆盖上一个文件，用户几天内就会骂人；
-//   - 同一个镜头的多次抽卡只在 seed 和少量参数上不同，共享镜头参数更省事；
-//   - 主版本是候选上的标志位，切换不动文件，导出时才按镜头顺序取主版本。
+//   - 同一个分镜的多次抽卡只在 seed 和少量参数上不同，共享分镜参数更省事；
+//   - 主版本是候选上的标志位，切换不动文件，导出时才按分镜顺序取主版本。
 //
 // 这一版还没有 ComfyUI 生成链路（工作流模板模块未落地），候选只能从
 // 已有视频资源里挑（例如视频编辑器截出来的片段）。表结构按生成链路预留了 seed/note，
@@ -49,7 +49,7 @@ type Take struct {
 }
 
 var (
-	errShotNotFound = errors.New("镜头不存在")
+	errShotNotFound = errors.New("分镜不存在")
 	errTakeNotFound = errors.New("候选不存在")
 )
 
@@ -69,7 +69,7 @@ const (
 	shotDurationMax = 600
 )
 
-// 镜头类型：决定生成时用哪套模板、需要哪些输入素材。
+// 分镜类型：决定生成时用哪套模板、需要哪些输入素材。
 //
 //	I2VA   首帧图起手（图生视频），必须有首帧参考图
 //	T2VA   纯文生视频，不需要额外素材
@@ -97,14 +97,14 @@ const takeColumns = `
 	t.id, t.shot_id, s.project_id, t.resource_id, r.name, r.size, t.seed, t.note,
 	t.is_primary, t.duration_sec, t.created_at`
 
-// list 返回项目下的镜头（按 position 升序），候选一起带上。
-// 镜头数量在本地单机工具里不会大到需要分页，一次取全比让前端多次请求简单。
+// list 返回项目下的分镜（按 position 升序），候选一起带上。
+// 分镜数量在本地单机工具里不会大到需要分页，一次取全比让前端多次请求简单。
 func (s *shotStore) list(projectID int64) ([]Shot, error) {
 	rows, err := s.db.Query(`
 		SELECT id, project_id, position, name, shot_type, ratio, duration_sec, note, created_at, updated_at
 		FROM shots WHERE project_id = ? ORDER BY position ASC, id ASC`, projectID)
 	if err != nil {
-		return nil, fmt.Errorf("查询镜头列表: %w", err)
+		return nil, fmt.Errorf("查询分镜列表: %w", err)
 	}
 	defer rows.Close()
 
@@ -218,7 +218,7 @@ func (s *shotStore) create(projectID int64, in shotInput, defaultRatio string) (
 	if err := s.db.QueryRow(
 		`SELECT COALESCE(MAX(position), 0) + 1 FROM shots WHERE project_id = ?`, projectID,
 	).Scan(&pos); err != nil {
-		return Shot{}, fmt.Errorf("计算镜头序号: %w", err)
+		return Shot{}, fmt.Errorf("计算分镜序号: %w", err)
 	}
 
 	now := time.Now().UTC().Format(timeLayout)
@@ -227,11 +227,11 @@ func (s *shotStore) create(projectID int64, in shotInput, defaultRatio string) (
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		projectID, pos, in.Name, in.ShotType, in.Ratio, in.DurationSec, in.Note, now, now)
 	if err != nil {
-		return Shot{}, fmt.Errorf("创建镜头: %w", err)
+		return Shot{}, fmt.Errorf("创建分镜: %w", err)
 	}
 	id, err := res.LastInsertId()
 	if err != nil {
-		return Shot{}, fmt.Errorf("读取镜头 ID: %w", err)
+		return Shot{}, fmt.Errorf("读取分镜 ID: %w", err)
 	}
 	s.touchProject(projectID)
 	return s.get(projectID, id)
@@ -284,7 +284,7 @@ func (s *shotStore) update(projectID, shotID int64, p shotPatch) (Shot, error) {
 		WHERE project_id = ? AND id = ?`,
 		in.Name, in.ShotType, in.Ratio, in.DurationSec, in.Note,
 		time.Now().UTC().Format(timeLayout), projectID, shotID); err != nil {
-		return Shot{}, fmt.Errorf("更新镜头: %w", err)
+		return Shot{}, fmt.Errorf("更新分镜: %w", err)
 	}
 	s.touchProject(projectID)
 	return s.get(projectID, shotID)
@@ -293,11 +293,11 @@ func (s *shotStore) update(projectID, shotID int64, p shotPatch) (Shot, error) {
 func (s *shotStore) delete(projectID, shotID int64) error {
 	res, err := s.db.Exec(`DELETE FROM shots WHERE project_id = ? AND id = ?`, projectID, shotID)
 	if err != nil {
-		return fmt.Errorf("删除镜头: %w", err)
+		return fmt.Errorf("删除分镜: %w", err)
 	}
 	n, err := res.RowsAffected()
 	if err != nil {
-		return fmt.Errorf("删除镜头: %w", err)
+		return fmt.Errorf("删除分镜: %w", err)
 	}
 	if n == 0 {
 		return errShotNotFound
@@ -309,15 +309,15 @@ func (s *shotStore) delete(projectID, shotID int64) error {
 	return nil
 }
 
-// reorder 接受完整的镜头 ID 顺序。要求集合完全一致，
-// 免得前端拿着过期列表把别的镜头挤掉。
+// reorder 接受完整的分镜 ID 顺序。要求集合完全一致，
+// 免得前端拿着过期列表把别的分镜挤掉。
 func (s *shotStore) reorder(projectID int64, ids []int64) error {
 	cur, err := s.list(projectID)
 	if err != nil {
 		return err
 	}
 	if len(ids) != len(cur) {
-		return badShotInput("镜头顺序与当前列表不一致，请刷新后重试")
+		return badShotInput("分镜顺序与当前列表不一致，请刷新后重试")
 	}
 	want := make(map[int64]bool, len(cur))
 	for _, sh := range cur {
@@ -326,14 +326,14 @@ func (s *shotStore) reorder(projectID int64, ids []int64) error {
 	seen := make(map[int64]bool, len(ids))
 	for _, id := range ids {
 		if !want[id] || seen[id] {
-			return badShotInput("镜头顺序与当前列表不一致，请刷新后重试")
+			return badShotInput("分镜顺序与当前列表不一致，请刷新后重试")
 		}
 		seen[id] = true
 	}
 
 	tx, err := s.db.Begin()
 	if err != nil {
-		return fmt.Errorf("更新镜头顺序: %w", err)
+		return fmt.Errorf("更新分镜顺序: %w", err)
 	}
 	defer tx.Rollback()
 
@@ -342,22 +342,22 @@ func (s *shotStore) reorder(projectID int64, ids []int64) error {
 		if _, err := tx.Exec(
 			`UPDATE shots SET position = ?, updated_at = ? WHERE project_id = ? AND id = ?`,
 			i+1, now, projectID, id); err != nil {
-			return fmt.Errorf("更新镜头顺序: %w", err)
+			return fmt.Errorf("更新分镜顺序: %w", err)
 		}
 	}
 	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("更新镜头顺序: %w", err)
+		return fmt.Errorf("更新分镜顺序: %w", err)
 	}
 	s.touchProject(projectID)
 	return nil
 }
 
-// compact 把 position 重排成 1..n。删镜头后不重排的话，界面会出现 SH03 后面直接 SH07。
+// compact 把 position 重排成 1..n。删分镜后不重排的话，界面会出现 SH03 后面直接 SH07。
 func (s *shotStore) compact(projectID int64) error {
 	rows, err := s.db.Query(
 		`SELECT id FROM shots WHERE project_id = ? ORDER BY position ASC, id ASC`, projectID)
 	if err != nil {
-		return fmt.Errorf("重排镜头序号: %w", err)
+		return fmt.Errorf("重排分镜序号: %w", err)
 	}
 	defer rows.Close()
 
@@ -375,13 +375,13 @@ func (s *shotStore) compact(projectID int64) error {
 
 	for i, id := range ids {
 		if _, err := s.db.Exec(`UPDATE shots SET position = ? WHERE id = ?`, i+1, id); err != nil {
-			return fmt.Errorf("重排镜头序号: %w", err)
+			return fmt.Errorf("重排分镜序号: %w", err)
 		}
 	}
 	return nil
 }
 
-// addTake 把一条视频资源挂成镜头的候选。第一条自动成为主版本。
+// addTake 把一条视频资源挂成分镜的候选。第一条自动成为主版本。
 func (s *shotStore) addTake(projectID, shotID, resourceID int64, seed *int64, note string, durationSec float64) (Shot, error) {
 	if _, err := s.get(projectID, shotID); err != nil {
 		return Shot{}, err
@@ -396,7 +396,7 @@ func (s *shotStore) addTake(projectID, shotID, resourceID int64, seed *int64, no
 		return Shot{}, fmt.Errorf("查询资源: %w", err)
 	}
 	if kind != kindVideo {
-		return Shot{}, badShotInput("只有视频资源能作为镜头候选")
+		return Shot{}, badShotInput("只有视频资源能作为分镜候选")
 	}
 
 	note = strings.TrimSpace(note)
@@ -414,7 +414,7 @@ func (s *shotStore) addTake(projectID, shotID, resourceID int64, seed *int64, no
 		return Shot{}, fmt.Errorf("检查重复候选: %w", err)
 	}
 	if dup > 0 {
-		return Shot{}, badShotInput("这个视频已经是该镜头的候选了")
+		return Shot{}, badShotInput("这个视频已经是该分镜的候选了")
 	}
 
 	var primary int
@@ -455,7 +455,7 @@ func (s *shotStore) deleteTake(projectID, shotID, takeID int64) (Shot, error) {
 		return Shot{}, fmt.Errorf("删除候选: %w", err)
 	}
 
-	// 删掉的是主版本，就把最新的候选顶上，别让镜头退回「没有主版本」。
+	// 删掉的是主版本，就把最新的候选顶上，别让分镜退回「没有主版本」。
 	if isPrimary == 1 {
 		if _, err := s.db.Exec(`
 			UPDATE takes SET is_primary = 1 WHERE id = (
@@ -487,7 +487,7 @@ func (s *shotStore) setPrimary(projectID, shotID, takeID int64) (Shot, error) {
 	}
 	defer tx.Rollback()
 
-	// 先清后设：部分唯一索引不允许同一镜头出现两个主版本。
+	// 先清后设：部分唯一索引不允许同一分镜出现两个主版本。
 	if _, err := tx.Exec(`UPDATE takes SET is_primary = 0 WHERE shot_id = ?`, shotID); err != nil {
 		return Shot{}, fmt.Errorf("切换主版本: %w", err)
 	}
@@ -503,7 +503,7 @@ func (s *shotStore) setPrimary(projectID, shotID, takeID int64) (Shot, error) {
 }
 
 // reconcile 在资源被删除后调用：引用它的候选已被级联清掉，
-// 这里给失去主版本的镜头补一个新的，避免界面出现「有候选但没主版本」。
+// 这里给失去主版本的分镜补一个新的，避免界面出现「有候选但没主版本」。
 func (s *shotStore) reconcile(projectID int64) {
 	if _, err := s.db.Exec(`
 		UPDATE takes SET is_primary = 1 WHERE id IN (
@@ -515,7 +515,7 @@ func (s *shotStore) reconcile(projectID int64) {
 			WHERE s.project_id = ?
 			  AND NOT EXISTS (SELECT 1 FROM takes t3 WHERE t3.shot_id = s.id AND t3.is_primary = 1)
 		)`, projectID); err != nil {
-		logServerError("补齐镜头主版本", err)
+		logServerError("补齐分镜主版本", err)
 	}
 }
 
@@ -523,11 +523,11 @@ func (s *shotStore) touchShot(projectID, shotID int64) {
 	if _, err := s.db.Exec(
 		`UPDATE shots SET updated_at = ? WHERE project_id = ? AND id = ?`,
 		time.Now().UTC().Format(timeLayout), projectID, shotID); err != nil {
-		logServerError("更新镜头时间", err)
+		logServerError("更新分镜时间", err)
 	}
 }
 
-// touchProject 让项目列表的「最近更新」跟着镜头变化走，否则改完镜头首页还是旧时间。
+// touchProject 让项目列表的「最近更新」跟着分镜变化走，否则改完分镜首页还是旧时间。
 func (s *shotStore) touchProject(projectID int64) {
 	if _, err := s.db.Exec(
 		`UPDATE projects SET updated_at = ? WHERE id = ?`,
@@ -539,10 +539,10 @@ func (s *shotStore) touchProject(projectID int64) {
 func normalizeShotInput(in shotInput, defaultRatio string) (shotInput, error) {
 	in.Name = strings.TrimSpace(in.Name)
 	if in.Name == "" {
-		return in, badShotInput("镜头名称不能为空")
+		return in, badShotInput("分镜名称不能为空")
 	}
 	if utf8.RuneCountInString(in.Name) > shotNameMaxLen {
-		return in, badShotInput("镜头名称不能超过 %d 字", shotNameMaxLen)
+		return in, badShotInput("分镜名称不能超过 %d 字", shotNameMaxLen)
 	}
 	in.ShotType = shotTypes[strings.ToUpper(strings.TrimSpace(in.ShotType))]
 	if in.ShotType == "" {

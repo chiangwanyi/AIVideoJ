@@ -93,7 +93,7 @@ func migrate(db *sql.DB) error {
 			created_at  TEXT    NOT NULL
 		)`,
 		`CREATE INDEX IF NOT EXISTS idx_resources_project ON resources(project_id, created_at DESC)`,
-		// 镜头是成片的编排单位，position 决定成片顺序，始终从 1 连续排。
+		// 分镜是成片的编排单位，position 决定成片顺序，始终从 1 连续排。
 		// duration_sec 是「计划时长」；有了候选之后，项目总时长优先用候选的真实片长。
 		// shot_type 决定生成走哪套模板（T2VA / I2VA / Ref2VA），不决定画面内容。
 		`CREATE TABLE IF NOT EXISTS shots (
@@ -109,7 +109,7 @@ func migrate(db *sql.DB) error {
 			updated_at   TEXT    NOT NULL
 		)`,
 		`CREATE INDEX IF NOT EXISTS idx_shots_project ON shots(project_id, position)`,
-		// 候选（Take）：同一个镜头的多次产出，共享镜头参数，各自指向一条视频资源。
+		// 候选（Take）：同一个分镜的多次产出，共享分镜参数，各自指向一条视频资源。
 		// resource_id 级联删除 —— 资源被删了，引用它的候选自然失效，不能留悬空指针。
 		`CREATE TABLE IF NOT EXISTS takes (
 			id           INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -122,7 +122,7 @@ func migrate(db *sql.DB) error {
 			created_at   TEXT    NOT NULL
 		)`,
 		`CREATE INDEX IF NOT EXISTS idx_takes_shot ON takes(shot_id, created_at DESC)`,
-		// 一个镜头只能有一个主版本，用部分唯一索引兜住，别指望应用层永远记得清别的行。
+		// 一个分镜只能有一个主版本，用部分唯一索引兜住，别指望应用层永远记得清别的行。
 		`CREATE UNIQUE INDEX IF NOT EXISTS idx_takes_primary ON takes(shot_id) WHERE is_primary = 1`,
 	}
 	for _, s := range stmts {

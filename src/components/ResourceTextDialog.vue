@@ -73,7 +73,7 @@ function submit() {
             <input
               v-model="name"
               maxlength="80"
-              placeholder="例：镜头提示词 / 旁白文案"
+              placeholder="例：分镜提示词 / 旁白文案"
               class="w-full rounded-lg border border-line bg-canvas px-2.5 py-2 text-[12.5px] text-fg outline-none transition placeholder:text-fg-subtle focus:border-violet-500/60 focus:ring-2 focus:ring-violet-500/15"
             />
           </label>
@@ -91,7 +91,7 @@ function submit() {
             />
           </label>
 
-          <p class="text-[11px] text-fg-subtle">会存成 .txt，落在该项目的资源目录里，可被后续镜头引用。</p>
+          <p class="text-[11px] text-fg-subtle">会存成 .txt，落在该项目的资源目录里，可被后续分镜引用。</p>
 
           <p
             v-if="localError || error"

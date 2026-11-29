@@ -49,11 +49,11 @@ watch(
 function submit() {
   const n = name.value.trim()
   if (!n) {
-    localError.value = '镜头名称不能为空'
+    localError.value = '分镜名称不能为空'
     return
   }
   if (n.length > 80) {
-    localError.value = '镜头名称不能超过 80 字'
+    localError.value = '分镜名称不能超过 80 字'
     return
   }
   let sec = 0
@@ -92,8 +92,8 @@ function submit() {
         @keydown.esc="emit('close')"
       >
         <div class="flex shrink-0 items-center gap-2 border-b border-line px-4 py-3">
-          <h2 class="text-[13px] font-medium text-fg">{{ mode === 'edit' ? '编辑镜头' : '新建镜头' }}</h2>
-          <span class="text-[11px] text-fg-subtle">镜头是成片的一个片段，顺序即成片顺序</span>
+          <h2 class="text-[13px] font-medium text-fg">{{ mode === 'edit' ? '编辑分镜' : '新建分镜' }}</h2>
+          <span class="text-[11px] text-fg-subtle">分镜是成片的一个片段，顺序即成片顺序</span>
           <button
             type="button"
             class="ml-auto grid size-6 place-items-center rounded-md text-fg-subtle transition hover:bg-soft hover:text-fg"
@@ -121,7 +121,7 @@ function submit() {
           </label>
 
           <div class="mt-3">
-            <span class="mb-1 block text-[11.5px] text-fg-muted">镜头类型</span>
+            <span class="mb-1 block text-[11.5px] text-fg-muted">分镜类型</span>
             <div class="flex gap-0.5 rounded-lg border border-line bg-canvas/80 p-0.5">
               <button
                 v-for="t in SHOT_TYPES"
@@ -203,7 +203,7 @@ function submit() {
             class="h-[30px] rounded-lg bg-violet-600 px-3.5 text-[12.5px] font-medium text-white transition hover:bg-violet-500 disabled:cursor-not-allowed disabled:bg-raised disabled:text-fg-subtle"
             @click="submit"
           >
-            {{ submitting ? '保存中…' : mode === 'edit' ? '保存' : '创建镜头' }}
+            {{ submitting ? '保存中…' : mode === 'edit' ? '保存' : '创建分镜' }}
           </button>
         </div>
       </div>

@@ -284,7 +284,7 @@ func (s *server) deleteResource(w http.ResponseWriter, r *http.Request) {
 		handleResourceError(w, err)
 		return
 	}
-	// 引用这条资源的镜头候选已随外键级联删除，补一下各镜头的主版本。
+	// 引用这条资源的分镜候选已随外键级联删除，补一下各分镜的主版本。
 	s.shots.reconcile(pid)
 	w.WriteHeader(http.StatusNoContent)
 }

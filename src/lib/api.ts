@@ -128,7 +128,7 @@ export const api = {
     return request<EditJob>(`/api/jobs/${id}`)
   },
 
-  /* ---------- 镜头与候选 ---------- */
+  /* ---------- 分镜与候选 ---------- */
 
   async listShots(projectId: number): Promise<Shot[]> {
     const data = await request<{ items: Shot[] }>(`/api/projects/${projectId}/shots`)

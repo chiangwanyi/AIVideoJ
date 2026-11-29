@@ -138,7 +138,7 @@ function onRemoveTake(takeId: number) {
   void runDetail(() => api.deleteShotTake(props.projectId, sid, takeId), '已移除候选（资源文件保留）')
 }
 
-/* ---------- 删除镜头 ---------- */
+/* ---------- 删除分镜 ---------- */
 
 const removing = reactive({ open: false, shotId: 0, busy: false, error: '' })
 
@@ -159,7 +159,7 @@ async function confirmRemove() {
     // 删完序号会重排，直接整表拉一次比前端自己算靠谱
     shots.value = await api.listShots(props.projectId)
     removing.open = false
-    notice.value = '镜头已删除，候选记录一并清掉，视频文件还在资源里'
+    notice.value = '分镜已删除，候选记录一并清掉，视频文件还在资源里'
   } catch (e) {
     removing.error = e instanceof Error ? e.message : String(e)
     removing.busy = false
@@ -205,7 +205,7 @@ async function onDragEnd() {
       props.projectId,
       shots.value.map((s) => s.id),
     )
-    notice.value = '镜头顺序已保存'
+    notice.value = '分镜顺序已保存'
   } catch (e) {
     error.value = e instanceof Error ? e.message : String(e)
     await load()
@@ -217,17 +217,17 @@ async function onDragEnd() {
   <div>
     <div class="flex items-start gap-3">
       <div class="min-w-0">
-        <h2 class="text-[15px] font-semibold tracking-tight text-fg">镜头</h2>
+        <h2 class="text-[15px] font-semibold tracking-tight text-fg">分镜</h2>
         <p class="mt-0.5 text-[11.5px] text-fg-subtle">
           <template v-if="stats.count">
-            <span class="font-mono">{{ stats.count }}</span> 个镜头 · 已出片
+            <span class="font-mono">{{ stats.count }}</span> 个分镜 · 已出片
             <span class="font-mono">{{ stats.ready }}</span> 个
             <template v-if="stats.duration > 0">
               · 预计成片 <span class="font-mono">{{ formatDuration(Math.round(stats.duration)) }}</span>
             </template>
             · 拖拽卡片调整成片顺序
           </template>
-          <template v-else>一个镜头就是成片里的一个片段，顺序即成片顺序</template>
+          <template v-else>一个分镜就是成片里的一个片段，顺序即成片顺序</template>
         </p>
       </div>
       <div class="ml-auto flex shrink-0 gap-2">
@@ -248,7 +248,7 @@ async function onDragEnd() {
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round">
             <path d="M12 5v14M5 12h14" />
           </svg>
-          新镜头
+          新分镜
         </button>
       </div>
     </div>
@@ -293,21 +293,21 @@ async function onDragEnd() {
           <path d="M4 5h16v14H4zM8 5v14M16 5v14M4 9h4M4 15h4M16 9h4M16 15h4" />
         </svg>
       </div>
-      <p class="text-[12.5px] text-fg-body">这个项目还没有镜头</p>
+      <p class="text-[12.5px] text-fg-body">这个项目还没有分镜</p>
       <p class="text-[11.5px] text-fg-subtle">
-        先建镜头，再把视频资源挂成候选；生成链路要等工作流模块
+        先建分镜，再把视频资源挂成候选；生成链路要等工作流模块
       </p>
       <button
         type="button"
         class="mt-1 inline-flex h-[30px] items-center gap-1.5 rounded-lg bg-violet-600 px-3 text-[12.5px] font-medium text-white transition hover:bg-violet-500"
         @click="openCreate"
       >
-        新建第一个镜头
+        新建第一个分镜
       </button>
     </div>
 
     <p v-if="shots.length && !loading" class="mt-4 text-[11px] leading-relaxed text-fg-subtle">
-      点卡片管理候选：同一镜头的多次产出沉淀为候选，切换主版本不覆盖文件；拖拽卡片调整顺序，顺序即合成顺序。
+      点卡片管理候选：同一分镜的多次产出沉淀为候选，切换主版本不覆盖文件；拖拽卡片调整顺序，顺序即合成顺序。
     </p>
 
     <ShotDialog
@@ -337,7 +337,7 @@ async function onDragEnd() {
 
     <ConfirmDialog
       :open="removing.open"
-      title="删除镜头"
+      title="删除分镜"
       :message="`「${removingShot?.name ?? ''}」及其 ${removingShot?.takes.length ?? 0} 条候选记录会被删除；视频文件仍保留在资源里。${removing.error ? `（${removing.error}）` : ''}`"
       confirm-text="删除"
       danger

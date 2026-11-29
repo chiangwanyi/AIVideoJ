@@ -5,8 +5,8 @@ import (
 	"net/http"
 )
 
-// 镜头与候选的 HTTP 层。所有路径都带项目 ID，
-// 避免出现「拿到别人的镜头 ID 就能改」这种跨项目越权 —— 本地单机也守这条线。
+// 分镜与候选的 HTTP 层。所有路径都带项目 ID，
+// 避免出现「拿到别人的分镜 ID 就能改」这种跨项目越权 —— 本地单机也守这条线。
 
 // GET /api/projects/{id}/shots
 func (s *server) listShots(w http.ResponseWriter, r *http.Request) {
@@ -20,8 +20,8 @@ func (s *server) listShots(w http.ResponseWriter, r *http.Request) {
 	}
 	items, err := s.shots.list(pid)
 	if err != nil {
-		logServerError("查询镜头列表", err)
-		writeError(w, http.StatusInternalServerError, "读取镜头列表失败")
+		logServerError("查询分镜列表", err)
+		writeError(w, http.StatusInternalServerError, "读取分镜列表失败")
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"items": items})
@@ -59,7 +59,7 @@ func (s *server) updateShot(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	sid, ok := pathInt(w, r, "sid", "镜头 ID 不合法")
+	sid, ok := pathInt(w, r, "sid", "分镜 ID 不合法")
 	if !ok {
 		return
 	}
@@ -84,7 +84,7 @@ func (s *server) deleteShot(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	sid, ok := pathInt(w, r, "sid", "镜头 ID 不合法")
+	sid, ok := pathInt(w, r, "sid", "分镜 ID 不合法")
 	if !ok {
 		return
 	}
@@ -114,8 +114,8 @@ func (s *server) reorderShots(w http.ResponseWriter, r *http.Request) {
 	}
 	items, err := s.shots.list(pid)
 	if err != nil {
-		logServerError("查询镜头列表", err)
-		writeError(w, http.StatusInternalServerError, "读取镜头列表失败")
+		logServerError("查询分镜列表", err)
+		writeError(w, http.StatusInternalServerError, "读取分镜列表失败")
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"items": items})
@@ -128,7 +128,7 @@ func (s *server) addShotTake(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	sid, ok := pathInt(w, r, "sid", "镜头 ID 不合法")
+	sid, ok := pathInt(w, r, "sid", "分镜 ID 不合法")
 	if !ok {
 		return
 	}
@@ -177,7 +177,7 @@ func (s *server) deleteShotTake(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	sid, ok := pathInt(w, r, "sid", "镜头 ID 不合法")
+	sid, ok := pathInt(w, r, "sid", "分镜 ID 不合法")
 	if !ok {
 		return
 	}
@@ -199,7 +199,7 @@ func (s *server) setPrimaryTake(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	sid, ok := pathInt(w, r, "sid", "镜头 ID 不合法")
+	sid, ok := pathInt(w, r, "sid", "分镜 ID 不合法")
 	if !ok {
 		return
 	}
@@ -218,7 +218,7 @@ func (s *server) setPrimaryTake(w http.ResponseWriter, r *http.Request) {
 func writeShotError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, errShotNotFound):
-		writeError(w, http.StatusNotFound, "镜头不存在")
+		writeError(w, http.StatusNotFound, "分镜不存在")
 	case errors.Is(err, errTakeNotFound):
 		writeError(w, http.StatusNotFound, "候选不存在")
 	case errors.Is(err, errResourceNotFound):
@@ -229,7 +229,7 @@ func writeShotError(w http.ResponseWriter, err error) {
 			writeError(w, http.StatusBadRequest, input.Error())
 			return
 		}
-		logServerError("镜头操作", err)
+		logServerError("分镜操作", err)
 		writeError(w, http.StatusInternalServerError, "服务端处理失败")
 	}
 }

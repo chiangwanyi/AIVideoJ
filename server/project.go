@@ -9,9 +9,9 @@ import (
 	"unicode/utf8"
 )
 
-// Project 是工作台的最小组织单位。一个项目最终包含镜头、素材与一条成片时间线。
-// shotCount / durationSec 由镜头表现算，不单独存冗余字段 —— 本地数据量下
-// 两条相关子查询比维护计数一致性便宜得多，也不会出现「删了镜头数字还挂着」。
+// Project 是工作台的最小组织单位。一个项目最终包含分镜、素材与一条成片时间线。
+// shotCount / durationSec 由分镜表现算，不单独存冗余字段 —— 本地数据量下
+// 两条相关子查询比维护计数一致性便宜得多，也不会出现「删了分镜数字还挂着」。
 type Project struct {
 	ID           int64     `json:"id"`
 	Name         string    `json:"name"`
@@ -33,8 +33,8 @@ var allowedRatios = map[string]bool{"16:9": true, "9:16": true, "1:1": true, "4:
 
 const timeLayout = time.RFC3339Nano
 
-// projectColumns 带镜头数与预计成片时长。时长优先用镜头主版本候选的真实片长，
-// 还没出候选的镜头退化成它的计划时长，这样列表上的数字不会因为没生成就全是 0。
+// projectColumns 带分镜数与预计成片时长。时长优先用分镜主版本候选的真实片长，
+// 还没出候选的分镜退化成它的计划时长，这样列表上的数字不会因为没生成就全是 0。
 const projectColumns = `p.id, p.name, p.description, p.cover, p.default_ratio, p.created_at, p.updated_at,
 	(SELECT COUNT(*) FROM shots sh WHERE sh.project_id = p.id) AS shot_count,
 	(SELECT CAST(ROUND(COALESCE(SUM(COALESCE(

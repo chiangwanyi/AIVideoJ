@@ -40,7 +40,7 @@ const primary = computed(() => props.shot?.takes.find((t) => t.isPrimary) ?? nul
 
 const no = computed(() => (props.shot ? `SH${String(props.shot.position).padStart(2, '0')}` : ''))
 
-/** 已经是该镜头候选的资源不再出现在下拉里，避免重复添加 */
+/** 已经是该分镜候选的资源不再出现在下拉里，避免重复添加 */
 const availableVideos = computed(() => {
   const used = new Set(props.shot?.takes.map((t) => t.resourceId) ?? [])
   return props.videos.filter((v) => !used.has(v.id))
@@ -136,7 +136,7 @@ function addTake() {
                   class="size-full object-contain"
                 />
                 <div v-else class="text-center">
-                  <p class="text-[12px] text-fg-muted">这个镜头还没有候选</p>
+                  <p class="text-[12px] text-fg-muted">这个分镜还没有候选</p>
                   <p class="mt-1 text-[11px] text-fg-subtle">从右侧挑一条视频资源挂进来</p>
                 </div>
               </div>
@@ -269,7 +269,7 @@ function addTake() {
                 </template>
 
                 <p v-else-if="videos.length" class="mt-2 text-[11px] text-fg-muted">
-                  项目里的视频都已经挂成这个镜头的候选了。
+                  项目里的视频都已经挂成这个分镜的候选了。
                 </p>
                 <a
                   v-else

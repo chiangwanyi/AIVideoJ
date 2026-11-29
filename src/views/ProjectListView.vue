@@ -199,7 +199,7 @@ onUnmounted(() => document.removeEventListener('click', closeMenu))
         <div>
           <h1 class="text-[17px] font-semibold tracking-tight text-fg">项目</h1>
           <p class="mt-0.5 text-[12px] text-fg-subtle">
-            一个项目 = 一组镜头 + 素材 + 一条成片时间线
+            一个项目 = 一组分镜 + 素材 + 一条成片时间线
           </p>
         </div>
         <div class="ml-auto flex gap-0.5 rounded-lg border border-line bg-panel p-0.5">
@@ -274,7 +274,7 @@ onUnmounted(() => document.removeEventListener('click', closeMenu))
         <div>
           <p class="text-[13px] text-fg-body">还没有项目</p>
           <p class="mt-1 text-[11.5px] text-fg-subtle">
-            一个项目装一条片子：镜头、素材、时间线都在里面
+            一个项目装一条片子：分镜、素材、时间线都在里面
           </p>
         </div>
         <button

@@ -29,7 +29,7 @@ const emit = defineEmits<{
           v-if="project.shotCount > 0"
           class="rounded border border-white/15 bg-black/55 px-1.5 py-px text-[10.5px] text-white/90 backdrop-blur-sm"
         >
-          {{ project.shotCount }} 镜头
+          {{ project.shotCount }} 分镜
         </span>
       </div>
 
@@ -56,7 +56,7 @@ const emit = defineEmits<{
       <div
         class="mt-2.5 flex items-center gap-2 border-t border-line pt-2.5 text-[11px] text-fg-subtle"
       >
-        <span>{{ project.shotCount > 0 ? `${project.shotCount} 个镜头` : '暂无镜头' }}</span>
+        <span>{{ project.shotCount > 0 ? `${project.shotCount} 个分镜` : '暂无分镜' }}</span>
         <template v-if="project.durationSec > 0">
           <i class="h-2.5 w-px bg-soft-strong" />
           <span>{{ formatDuration(project.durationSec) }}</span>
