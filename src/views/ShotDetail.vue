@@ -173,7 +173,10 @@ async function translatePrompt() {
     const res = await api.runSkill(translateSkill.value.id, src)
     // 只填中文框，英文原文一个字不动 —— 生成时用的是英文
     prompt.zh = res.text
-    toast(`译文已填入中文框（${res.model} · ${res.latencyMs}ms），确认后点保存`, 'success')
+    toast(
+      `译文已填入中文框（${res.model} · ${res.latencyMs}ms${res.totalTokens ? ` · ${res.totalTokens} tok` : ''}），确认后点保存`,
+      'success',
+    )
   } catch (e) {
     toast(e instanceof Error ? e.message : String(e), 'error')
   } finally {

@@ -195,6 +195,92 @@ export interface LlmTestResult {
   error: string
   endpoint: string
   model: string
+  totalTokens: number
+  promptTokens: number
+}
+
+/* ---------- 调用日志与用量统计 ---------- */
+
+/** 调用类型：技能调用 / 连通性测试 / 其他直连调用 */
+export type LlmCallKind = 'skill' | 'test' | 'chat'
+export type LlmCallStatus = 'ok' | 'error'
+
+/** 一次大模型调用的完整记录，配置信息是写入时的快照 */
+export interface LlmCall {
+  id: number
+  configId: number
+  configName: string
+  provider: string
+  model: string
+  kind: LlmCallKind
+  /** 技能 id 之类的来源标记 */
+  source: string
+  status: LlmCallStatus
+  /** 上游 HTTP 状态；0 表示没连上 */
+  httpStatus: number
+  latencyMs: number
+  temperature: number
+  maxTokens: number
+  promptTokens: number
+  completionTokens: number
+  totalTokens: number
+  promptChars: number
+  responseChars: number
+  error: string
+  createdAt: string
+  /** 以下四项只在详情接口（GET /api/llm/calls/{id}）返回，列表里是 undefined */
+  endpoint?: string
+  /** 脱敏后的请求头 JSON，Authorization 只保留方案名 */
+  requestHeaders?: string
+  /** 实际发出的请求体（JSON，超过 64KB 会截断并带标记） */
+  requestBody?: string
+  /** 上游原始响应（同上） */
+  responseBody?: string
+}
+
+export interface LlmCallPage {
+  items: LlmCall[]
+  total: number
+  limit: number
+  offset: number
+}
+
+export interface LlmUsageTotals {
+  calls: number
+  success: number
+  failed: number
+  avgLatencyMs: number
+  maxLatencyMs: number
+  promptTokens: number
+  completionTokens: number
+  totalTokens: number
+  /** 同期连通性测试次数，不计入上面的调用量 */
+  testCalls: number
+  lastCallAt: string
+}
+
+export interface LlmUsageDay {
+  /** 本地时区日期 YYYY-MM-DD */
+  date: string
+  calls: number
+  failed: number
+  tokens: number
+}
+
+export interface LlmUsageModel {
+  model: string
+  provider: string
+  calls: number
+  failed: number
+  tokens: number
+  avgLatencyMs: number
+}
+
+export interface LlmUsage {
+  days: number
+  totals: LlmUsageTotals
+  daily: LlmUsageDay[]
+  models: LlmUsageModel[]
 }
 
 /* ---------- 技能（skills/<id>/SKILL.md） ---------- */
@@ -227,4 +313,6 @@ export interface SkillRunResult {
   model: string
   latencyMs: number
   skill: string
+  promptTokens: number
+  totalTokens: number
 }

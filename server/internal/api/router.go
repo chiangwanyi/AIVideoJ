@@ -63,6 +63,12 @@ func (s *Server) routes(distDirs []string) *http.ServeMux {
 	mux.HandleFunc("POST /api/llm/configs/{lid}/activate", s.activateLlmConfig)
 	mux.HandleFunc("POST /api/llm/configs/{lid}/test", s.testLlmConfig)
 
+	// 大模型调用日志与用量统计
+	mux.HandleFunc("GET /api/llm/calls", s.listLlmCalls)
+	mux.HandleFunc("GET /api/llm/calls/{cid}", s.getLlmCall)
+	mux.HandleFunc("DELETE /api/llm/calls", s.clearLlmCalls)
+	mux.HandleFunc("GET /api/llm/usage", s.llmUsage)
+
 	// 技能：SKILL.md 当系统提示词，用生效的模型配置跑一次
 	mux.HandleFunc("GET /api/skills", s.listSkills)
 	mux.HandleFunc("GET /api/skills/{sid}", s.getSkill)

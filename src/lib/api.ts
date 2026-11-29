@@ -2,9 +2,12 @@ import type {
   Capabilities,
   CreateProjectInput,
   EditJob,
+  LlmCall,
+  LlmCallPage,
   LlmConfig,
   LlmConfigInput,
   LlmTestResult,
+  LlmUsage,
   MediaInfo,
   Project,
   ProjectSort,
@@ -248,6 +251,37 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(overrides ?? {}),
     })
+  },
+
+  /* ---------- 调用日志与用量 ---------- */
+
+  listLlmCalls(opts: {
+    kind?: string
+    status?: string
+    limit?: number
+    offset?: number
+  } = {}): Promise<LlmCallPage> {
+    const q = new URLSearchParams()
+    if (opts.kind) q.set('kind', opts.kind)
+    if (opts.status) q.set('status', opts.status)
+    if (opts.limit) q.set('limit', String(opts.limit))
+    if (opts.offset) q.set('offset', String(opts.offset))
+    const qs = q.toString()
+    return request<LlmCallPage>(`/api/llm/calls${qs ? `?${qs}` : ''}`)
+  },
+
+  /** 单条完整记录：请求地址 / 请求头 / 请求体 / 上游响应。列表不带这些。 */
+  getLlmCall(id: number): Promise<LlmCall> {
+    return request<LlmCall>(`/api/llm/calls/${id}`)
+  },
+
+  clearLlmCalls(kind?: string): Promise<{ deleted: number }> {
+    const qs = kind ? `?kind=${encodeURIComponent(kind)}` : ''
+    return request<{ deleted: number }>(`/api/llm/calls${qs}`, { method: 'DELETE' })
+  },
+
+  llmUsage(days = 14): Promise<LlmUsage> {
+    return request<LlmUsage>(`/api/llm/usage?days=${days}`)
   },
 
   /* ---------- 技能（skills/<id>/SKILL.md） ---------- */

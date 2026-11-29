@@ -16,6 +16,7 @@ type Server struct {
 	resources *store.ResourceStore
 	shots     *store.ShotStore
 	llm       *store.LlmStore
+	llmCalls  *store.LlmCallStore
 	skills    *skill.Registry
 
 	jobs  *jobStore  // ffmpeg 编辑任务（内存态，过期即清）
@@ -29,6 +30,7 @@ type Options struct {
 	Resources *store.ResourceStore
 	Shots     *store.ShotStore
 	LLM       *store.LlmStore
+	LLMCalls  *store.LlmCallStore
 	Skills    *skill.Registry
 }
 
@@ -42,6 +44,7 @@ func New(o Options) *Server {
 		resources: o.Resources,
 		shots:     o.Shots,
 		llm:       o.LLM,
+		llmCalls:  o.LLMCalls,
 		skills:    skills,
 		jobs:      newJobStore(),
 		tasks:     newTaskStore(),

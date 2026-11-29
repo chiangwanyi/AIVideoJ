@@ -130,6 +130,39 @@ func migrate(db *sql.DB) error {
 			updated_at  TEXT    NOT NULL
 		)`,
 		`CREATE INDEX IF NOT EXISTS idx_llm_updated ON llm_configs(updated_at DESC)`,
+		// 大模型调用记录：每次成功 / 失败的 chat/completions 都落一行，既当调用日志，
+		// 也是用量统计的唯一数据源。配置被删除后记录仍然保留 —— 历史用量不该跟着配置消失，
+		// 所以 config_id 只是快照，不建外键。
+		// created_unix 用来做时间范围查询与分页排序：created_at 是 RFC3339 文本，
+		// 小数秒位数不固定，字符串比较在整秒边界上会错。
+		`CREATE TABLE IF NOT EXISTS llm_calls (
+			id                INTEGER PRIMARY KEY AUTOINCREMENT,
+			config_id         INTEGER NOT NULL DEFAULT 0,
+			config_name       TEXT    NOT NULL DEFAULT '',
+			provider          TEXT    NOT NULL DEFAULT '',
+			model             TEXT    NOT NULL DEFAULT '',
+			kind              TEXT    NOT NULL DEFAULT 'chat',
+			source            TEXT    NOT NULL DEFAULT '',
+			status            TEXT    NOT NULL DEFAULT 'ok',
+			endpoint          TEXT    NOT NULL DEFAULT '',
+			request_headers   TEXT    NOT NULL DEFAULT '',
+			request_body      TEXT    NOT NULL DEFAULT '',
+			response_body     TEXT    NOT NULL DEFAULT '',
+			http_status       INTEGER NOT NULL DEFAULT 0,
+			latency_ms        INTEGER NOT NULL DEFAULT 0,
+			temperature       REAL    NOT NULL DEFAULT 0,
+			max_tokens        INTEGER NOT NULL DEFAULT 0,
+			prompt_tokens     INTEGER NOT NULL DEFAULT 0,
+			completion_tokens INTEGER NOT NULL DEFAULT 0,
+			total_tokens      INTEGER NOT NULL DEFAULT 0,
+			prompt_chars      INTEGER NOT NULL DEFAULT 0,
+			response_chars    INTEGER NOT NULL DEFAULT 0,
+			error             TEXT    NOT NULL DEFAULT '',
+			created_at        TEXT    NOT NULL,
+			created_unix      INTEGER NOT NULL DEFAULT 0
+		)`,
+		`CREATE INDEX IF NOT EXISTS idx_llm_calls_created ON llm_calls(created_unix DESC, id DESC)`,
+		`CREATE INDEX IF NOT EXISTS idx_llm_calls_kind ON llm_calls(kind, created_unix DESC)`,
 	}
 	for _, s := range stmts {
 		if _, err := db.Exec(s); err != nil {
@@ -149,6 +182,19 @@ func migrate(db *sql.DB) error {
 		{"prompt_zh", "TEXT NOT NULL DEFAULT ''"},
 	} {
 		if err := ensureColumn(db, "shots", c.name, c.decl); err != nil {
+			return err
+		}
+	}
+
+	// llm_calls 早期只存统计字段，后来才补请求链路。老库建过表，
+	// CREATE TABLE IF NOT EXISTS 不会加列，只能逐列补。
+	for _, c := range []struct{ name, decl string }{
+		{"endpoint", "TEXT NOT NULL DEFAULT ''"},
+		{"request_headers", "TEXT NOT NULL DEFAULT ''"},
+		{"request_body", "TEXT NOT NULL DEFAULT ''"},
+		{"response_body", "TEXT NOT NULL DEFAULT ''"},
+	} {
+		if err := ensureColumn(db, "llm_calls", c.name, c.decl); err != nil {
 			return err
 		}
 	}

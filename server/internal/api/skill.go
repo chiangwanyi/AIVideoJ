@@ -42,10 +42,12 @@ type skillRunInput struct {
 }
 
 type skillRunResult struct {
-	Text      string `json:"text"`
-	Model     string `json:"model"`
-	LatencyMs int64  `json:"latencyMs"`
-	Skill     string `json:"skill"`
+	Text         string `json:"text"`
+	Model        string `json:"model"`
+	LatencyMs    int64  `json:"latencyMs"`
+	Skill        string `json:"skill"`
+	PromptTokens int    `json:"promptTokens"`
+	TotalTokens  int    `json:"totalTokens"`
 }
 
 // POST /api/skills/{sid}/run
@@ -92,17 +94,46 @@ func (s *Server) runSkill(w http.ResponseWriter, r *http.Request) {
 	}
 
 	start := time.Now()
-	text, err := chatComplete(chatEndpoint(cfg.BaseURL), cfg.Key, cfg.Model, messages, cfg.Temperature, maxTokens, 120*time.Second)
+	out, err := chatComplete(chatEndpoint(cfg.BaseURL), cfg.Key, cfg.Model, messages, cfg.Temperature, maxTokens, 120*time.Second)
+	latency := time.Since(start).Milliseconds()
+
+	// 无论成败都记一条：失败往往才是用户最想看日志的时刻。
+	s.recordLlmCall(store.LlmCallInput{
+		ConfigID:         cfg.ID,
+		ConfigName:       cfg.Name,
+		Provider:         cfg.Provider,
+		Model:            cfg.Model,
+		Kind:             store.LlmKindSkill,
+		Source:           sk.ID,
+		Status:           callStatus(err),
+		Endpoint:         out.Endpoint,
+		RequestHeaders:   out.RequestHeaders,
+		RequestBody:      out.RequestBody,
+		ResponseBody:     out.ResponseBody,
+		HTTPStatus:       out.HTTPStatus,
+		LatencyMs:        latency,
+		Temperature:      cfg.Temperature,
+		MaxTokens:        maxTokens,
+		PromptTokens:     out.Usage.PromptTokens,
+		CompletionTokens: out.Usage.CompletionTokens,
+		TotalTokens:      out.Usage.TotalTokens,
+		PromptChars:      len([]rune(sk.Body)) + len([]rune(input)),
+		ResponseChars:    len([]rune(out.Text)),
+		Error:            errText(err),
+	})
+
 	if err != nil {
 		// 上游原话直接回传：翻译失败时用户要知道是 key 错了还是模型不支持。
 		writeError(w, http.StatusBadGateway, err.Error())
 		return
 	}
 	writeJSON(w, http.StatusOK, skillRunResult{
-		Text:      text,
-		Model:     cfg.Model,
-		LatencyMs: time.Since(start).Milliseconds(),
-		Skill:     sk.ID,
+		Text:         out.Text,
+		Model:        cfg.Model,
+		LatencyMs:    latency,
+		Skill:        sk.ID,
+		PromptTokens: out.Usage.PromptTokens,
+		TotalTokens:  out.Usage.TotalTokens,
 	})
 }
 

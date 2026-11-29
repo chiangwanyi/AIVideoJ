@@ -47,6 +47,8 @@ AIVideoJ/                   # ← npm/pnpm 项目根，依赖装在根 node_modu
 │   │   ├── ShotDialog.vue       # 新建 / 编辑分镜
 │   │   ├── ThemeToggle.vue      # 深色 / 浅色主题切换按钮
 │   │   ├── LlmConfigDialog.vue  # 接入 / 编辑大模型配置（服务商预设 + 表单校验）
+│   │   ├── LlmCallLog.vue       # 调用日志（按类型 / 结果筛选、分页、清空）
+│   │   ├── LlmUsagePanel.vue    # 用量统计（指标卡 / 每日趋势 / 按模型分布）
 │   │   └── ConfirmDialog.vue    # 二次确认
 │   ├── lib/
 │   │   ├── api.ts               # 后端请求封装（含 XHR 上传进度）
@@ -87,6 +89,7 @@ AIVideoJ/                   # ← npm/pnpm 项目根，依赖装在根 node_modu
         │   ├── edit.go         # 时间轴编辑：元数据 / 胶片条 / 截取 / 抽帧 / 提音频 / 任务查询
         │   ├── job.go          # 编辑任务内存队列（并发上限 / 进度 / 清理）
         │   ├── llm.go          # 模型配置 CRUD / 启用切换 / 连通性测试
+        │   ├── llm_calls.go    # 调用日志写入 / 分页查询 / 用量聚合
         │   ├── skill.go        # 技能列表 / 正文 / 按 SKILL.md 跑一次模型
         │   ├── caps.go         # 能力探测
         │   └── videos.go       # 早期内存任务演示（待被 ComfyUI 链路替换）
@@ -147,7 +150,18 @@ SQLite 文件默认在 `data/aivideoj.db`（可用 `AIVIDEOJ_DB` 覆盖）。`pn
 - **测试按钮**发一次最小 chat completion（`max_tokens: 16`，20s 超时），成功显示延迟和回复，失败把上游 `error.message` 原样带出来 —— 「401」不如「Incorrect API key provided」有用。
 - 测试用未保存的值也行：`POST /api/llm/configs/{id}/test` 接受 `{ baseUrl, model, apiKey }` 覆盖，`apiKey` 传空则用库里存的。
 
-**这条配置目前还没有消费方。** 生成链路要等工作流模板落地，现在只把凭证、地址和连通性准备好；提示词生成、分镜翻译接进去之后再从 `llm_store.active()` 取当前生效配置。
+**消费方**：`skills/<id>/SKILL.md` 当系统提示词跑的那次调用（`POST /api/skills/{sid}/run`），以及设置页的连通性测试。生成链路要等工作流模板落地。
+
+### 调用日志与用量统计
+
+同一个分区下的三个页签：**接入配置 / 调用日志 / 用量统计**。
+
+- **每次调用都落一行** `llm_calls`（成功和失败都记）：配置快照（名称 / provider / model）、类型（`skill` / `test` / `chat`）、耗时、HTTP 状态、prompt / completion / total token、请求与回复字数、错误原文。
+- **请求链路也存下来**：实际打到的 `endpoint`、请求头（`Authorization` 只留 `Bearer ***`，密钥绝不落日志表）、请求体、上游原始响应。展开某一条时才走 `GET /api/llm/calls/{id}` 取 —— 列表接口刻意不返回这些大字段。
+- **体积上限 64KB**：响应体超限按字节截断并补 `…[已截断，原始长度 N 字节]`；请求体不这么干 —— 直接砍字节会得到半个 JSON，前端连 messages 都拆不出来。请求体超限时按消息收缩：**≤1KB 的消息原样保留**，只把超长消息按字节占比压缩，并在顶层加 `_note` 说明，保证 JSON 合法、结构完整。
+- **统计口径固定在后端**：只算最近 N 天、**排除 `kind=test`**（连通性测试是诊断行为，不该污染用量），按本地时区补零出每日序列。前端只画图，不二次聚合。
+- **`config_id` 是快照不是外键**：配置删了，历史记录照样在，`configName` 还能读。
+- 服务端同时打一行结构化日志：`[llm] kind=skill source=translate cfg=1 model=... status=ok http=200 latency=1234ms tokens=120+30`，跑在终端里能直接跟着看。
 
 ## 启动
 
@@ -263,7 +277,11 @@ ComfyUI 和大模型本来就是 HTTP 服务，移动端填远程地址即可。
 | PATCH | `/api/llm/configs/{lid}` | 局部更新；`apiKey` 为空表示不改，`clearKey: true` 才清空 |
 | DELETE | `/api/llm/configs/{lid}` | 删除配置，返回 204 |
 | POST | `/api/llm/configs/{lid}/activate` | 切换生效配置（全局唯一），返回该配置 |
-| POST | `/api/llm/configs/{lid}/test` | 连通性测试，可传 `{ baseUrl?, model?, apiKey? }` 覆盖；返回 `{ ok, latencyMs, reply, error, endpoint, model }` |
+| POST | `/api/llm/configs/{lid}/test` | 连通性测试，可传 `{ baseUrl?, model?, apiKey? }` 覆盖；返回 `{ ok, latencyMs, reply, error, endpoint, model, totalTokens, promptTokens }` |
+| GET | `/api/llm/calls` | 调用日志，`?kind=skill\|test\|chat&status=ok\|error&limit=50&offset=0`，返回 `{ items, total, limit, offset }`；**不含**请求/响应体 |
+| GET | `/api/llm/calls/{cid}` | 单条完整记录，额外含 `endpoint` / `requestHeaders`（脱敏）/ `requestBody` / `responseBody` |
+| DELETE | `/api/llm/calls` | 清空调用日志，`?kind=` 可只清一类；返回 `{ deleted }` |
+| GET | `/api/llm/usage` | 用量统计，`?days=7\|14\|30`（1~90），返回 `{ days, totals, daily, models }`，口径排除 `kind=test` |
 | GET | `/api/skills` | 扫描技能目录，返回 `{ items, dir }`；`dir` 是实际扫的绝对路径 |
 | GET | `/api/skills/{sid}` | 单个技能，含 `body`（SKILL.md 去掉 frontmatter 的正文） |
 | POST | `/api/skills/{sid}/run` | 把 SKILL.md 正文当 system、body `{ "input": "..." }` 当 user，用**生效中**的模型配置跑一次，返回 `{ text, model, latencyMs, skill }`；没有生效配置时 400，上游报错原话以 502 返回 |

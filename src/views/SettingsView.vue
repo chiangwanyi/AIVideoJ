@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import ConfirmDialog from '../components/ConfirmDialog.vue'
+import LlmCallLog from '../components/LlmCallLog.vue'
 import LlmConfigDialog from '../components/LlmConfigDialog.vue'
+import LlmUsagePanel from '../components/LlmUsagePanel.vue'
 import WorkbenchNav from '../components/WorkbenchNav.vue'
 import { api } from '../lib/api'
 import { providerLabel } from '../lib/llm'
@@ -20,6 +22,15 @@ const current = computed(
 /* ---------- 大模型 ---------- */
 const configs = ref<LlmConfig[]>([])
 const loading = ref(false)
+
+/** 大模型分区下三个子页签：配置 / 调用日志 / 用量统计 */
+type LlmTab = 'configs' | 'calls' | 'usage'
+const llmTab = ref<LlmTab>('configs')
+const LLM_TABS: { key: LlmTab; label: string }[] = [
+  { key: 'configs', label: '接入配置' },
+  { key: 'calls', label: '调用日志' },
+  { key: 'usage', label: '用量统计' },
+]
 
 async function load() {
   loading.value = true
@@ -115,6 +126,8 @@ async function test(c: LlmConfig) {
       error: e instanceof Error ? e.message : String(e),
       endpoint: '',
       model: c.model,
+      totalTokens: 0,
+      promptTokens: 0,
     }
   } finally {
     testing.value = 0
@@ -219,7 +232,7 @@ const plans = {
           </div>
           <div class="ml-auto flex items-center gap-2.5">
             <button
-              v-if="section === 'llm'"
+              v-if="section === 'llm' && llmTab === 'configs'"
               type="button"
               class="inline-flex h-[30px] items-center gap-1.5 rounded-lg bg-violet-600 px-3 text-[12.5px] font-medium text-white transition hover:bg-violet-500"
               @click="openCreate"
@@ -241,6 +254,23 @@ const plans = {
             同一时间只有一条配置处于生效状态。
           </p>
 
+          <div class="mt-3 flex w-fit items-center gap-1 rounded-lg border border-line bg-panel/40 p-0.5">
+            <button
+              v-for="t in LLM_TABS"
+              :key="t.key"
+              type="button"
+              class="h-[26px] rounded-md px-2.5 text-[11.5px] transition"
+              :class="llmTab === t.key ? 'bg-raised text-fg' : 'text-fg-subtle hover:text-fg-body'"
+              @click="llmTab = t.key"
+            >
+              {{ t.label }}
+            </button>
+          </div>
+
+          <LlmCallLog v-if="llmTab === 'calls'" />
+          <LlmUsagePanel v-else-if="llmTab === 'usage'" />
+
+        <div v-show="llmTab === 'configs'">
         <div v-if="loading" class="mt-4 h-24 animate-pulse rounded-xl border border-line bg-panel/50" />
 
         <div
@@ -348,6 +378,9 @@ const plans = {
             >
               <template v-if="testResult(c.id)!.ok">
                 连通正常 · {{ testResult(c.id)!.latencyMs }}ms
+                <span v-if="testResult(c.id)!.totalTokens" class="text-fg-muted">
+                  · {{ testResult(c.id)!.totalTokens }} tok
+                </span>
                 <span v-if="testResult(c.id)!.reply" class="text-fg-muted"> · 回复「{{ testResult(c.id)!.reply }}」</span>
               </template>
               <template v-else>
@@ -364,6 +397,7 @@ const plans = {
           密钥以明文存进本地 SQLite（<code class="font-mono text-[10.5px]">data/aivideoj.db</code>），
           备份数据库等于备份密钥，别把这个文件传出去。
         </p>
+        </div>
       </section>
 
       <!-- Agent SKILL -->

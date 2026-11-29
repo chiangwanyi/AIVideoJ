@@ -110,6 +110,7 @@ func Start(cfg Config) (*App, error) {
 		Resources: store.NewResourceStore(db, resDir),
 		Shots:     store.NewShotStore(db),
 		LLM:       store.NewLlmStore(db),
+		LLMCalls:  store.NewLlmCallStore(db),
 		Skills:    skills,
 	}).Handler(cfg.DistDirs)
 
