@@ -10,7 +10,13 @@ import (
 // Handler 返回可以直接挂到 http.Server 上的处理器：业务路由 + 中间件 + 可选的静态前端。
 // distDirs 为空表示不托管前端（嵌入式场景，前端在 APK 里由 WebView 自己加载）。
 func (s *Server) Handler(distDirs []string) http.Handler {
-	return withLog(withCORS(s.routes(distDirs)))
+	var h http.Handler = s.routes(distDirs)
+	// 口令门必须在最里层（紧贴路由）：静态资源和 API 一起拦，漏一个都等于没拦。
+	// 外层是 CORS 和日志——OPTIONS 预检不带 cookie，不能要求口令。
+	if s.auth != nil {
+		h = s.auth.middleware(h)
+	}
+	return withLog(withCORS(h))
 }
 
 // routes 装配全部接口。

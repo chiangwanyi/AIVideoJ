@@ -32,6 +32,8 @@ type Config struct {
 	DistDirs []string
 	// SkillsDir 技能根目录（内含 <id>/SKILL.md）。空则按 candidates 顺序探测。
 	SkillsDir string
+	// Passcode 访问口令。空表示不启用；非空时整站要先输口令（/login 与 /api/health 除外）。
+	Passcode string
 }
 
 // App 是一个已经跑起来的后端实例。嵌入式场景只关心 Addr 和 Close。
@@ -110,7 +112,13 @@ func Start(cfg Config) (*App, error) {
 		Skills:    skills,
 		Comfy:     store.NewComfyStore(db),
 		LogDir:    filepath.Join(filepath.Dir(cfg.DBPath), "logs"),
+		Passcode:  cfg.Passcode,
 	}).Handler(cfg.DistDirs)
+
+	if strings.TrimSpace(cfg.Passcode) != "" {
+		// 只报「开了」，绝不打印口令：日志会进 journal，等于把口令写在磁盘上
+		log.Printf("访问口令已启用：全站需先输口令（/api/health 除外）")
+	}
 
 	ln, err := net.Listen("tcp", addr)
 	if err != nil {

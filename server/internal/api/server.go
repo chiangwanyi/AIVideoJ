@@ -24,6 +24,9 @@ type Server struct {
 
 	jobs  *jobStore  // ffmpeg 编辑任务（内存态，过期即清）
 	tasks *taskStore // 早期演示用的内存任务，等 ComfyUI 接入后删除
+
+	// auth 共享口令。nil 表示没配 AIVIDEOJ_PASSCODE，整层不启用。
+	auth *passcode
 }
 
 // Options 是组装 Server 所需的依赖。所有 store 必须由调用方用同一个 *sql.DB 构造，
@@ -39,6 +42,9 @@ type Options struct {
 	// LogDir 服务端日志目录，ComfyUI 的启动输出落在 <LogDir>/comfyui.log。
 	// 空表示不落盘。放在数据库同级的 logs/ 下，跟 data/ 一起被忽略。
 	LogDir string
+	// Passcode 访问口令（AIVIDEOJ_PASSCODE）。空表示不启用；
+	// 非空时除了 /login、/logout、/api/health，全站都要先通过口令。
+	Passcode string
 }
 
 func New(o Options) *Server {
@@ -57,5 +63,6 @@ func New(o Options) *Server {
 		comfy:     hostwin.NewManager(o.LogDir),
 		jobs:      newJobStore(),
 		tasks:     newTaskStore(),
+		auth:      newPasscode(o.Passcode),
 	}
 }

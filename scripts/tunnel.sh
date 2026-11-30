@@ -24,6 +24,19 @@ die() {
   exit 1
 }
 
+# 只取「当前这一轮」的日志。journalctl -u 是按 unit 名累积的，里面还留着上次隧道
+# 释放掉的域名，直接 tail -1 会把那个死域名当成现在的地址（访问就是 530）。
+# InvocationID 每次启动都换，用它过滤才是这一轮的。
+unit_log() {
+  local inv=""
+  inv="$(systemctl --user show -p InvocationID --value "${UNIT}.service" 2>/dev/null || true)"
+  if [ -n "$inv" ]; then
+    journalctl --user _SYSTEMD_INVOCATION_ID="$inv" --no-pager 2>/dev/null || true
+  else
+    journalctl --user -u "${UNIT}.service" -n 200 --no-pager 2>/dev/null || true
+  fi
+}
+
 [ -x "$CLOUDFLARED" ] || die "找不到 cloudflared：$CLOUDFLARED（装好后用 CLOUDFLARED=/path/to/cloudflared 指定）"
 command -v systemd-run >/dev/null || die "需要 systemd（WSL2 里请确认 /etc/wsl.conf 已启用 systemd）"
 
@@ -37,21 +50,31 @@ case "$cmd" in
     systemctl --user reset-failed "${UNIT}.service" >/dev/null 2>&1 || true
     systemd-run --user --unit="$UNIT" --collect --setenv=HOME="$HOME" \
       "$CLOUDFLARED" tunnel --no-autoupdate --url "http://127.0.0.1:${PORT}" >/dev/null
-    # 隧道注册要几秒，等日志里出现分配好的域名再返回
+    # 隧道注册要几秒，等这一轮日志里出现分配好的域名再返回
     for _ in $(seq 1 30); do
-      url="$(journalctl --user -u "$UNIT" -n 80 --no-pager 2>/dev/null |
-        grep -o 'https://[a-z0-9-]*\.trycloudflare\.com' | tail -1 || true)"
+      url="$(unit_log | grep -o 'https://[a-z0-9-]*\.trycloudflare\.com' | tail -1 || true)"
       [ -n "$url" ] && break
       sleep 1
     done
     [ -n "${url:-}" ] || die "隧道起来了但没拿到域名，看日志：journalctl --user -u ${UNIT} -n 50"
+
+    # 后端没配口令时，链接就是唯一凭据。这一步用「未认证请求 /api/projects 会不会被拒」判断，
+    # 不新增探测接口：401 说明口令层开着，200 说明真裸奔。
+    code="$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:${PORT}/api/projects" || true)"
+    if [ "$code" != "401" ]; then
+      echo ""
+      echo "警告：后端没有启用访问口令（/api/projects 返回 HTTP $code）。"
+      echo "      这条链接现在就是唯一凭据，拿到的人能直接读写你的项目和密钥配置。"
+      echo "      启用方式：用 AIVIDEOJ_PASSCODE=你的口令 重启后端，详见 README「临时公网访问」。"
+      echo ""
+    fi
+
     echo "公网地址：$url"
     echo "转发到：  http://127.0.0.1:${PORT}"
     echo "关闭：    $0 stop"
     ;;
   url)
-    url="$(journalctl --user -u "$UNIT" -n 200 --no-pager 2>/dev/null |
-      grep -o 'https://[a-z0-9-]*\.trycloudflare\.com' | tail -1 || true)"
+    url="$(unit_log | grep -o 'https://[a-z0-9-]*\.trycloudflare\.com' | tail -1 || true)"
     [ -n "$url" ] || die "没有正在跑的隧道（$0 start）"
     echo "$url"
     ;;

@@ -84,6 +84,7 @@ AIVideoJ/                   # ← npm/pnpm 项目根，依赖装在根 node_modu
         │   ├── server.go       # Server 依赖集合 + New
         │   ├── router.go       # 路由表 + 静态托管（SPA 回落）
         │   ├── respond.go      # JSON / CORS / 日志 / 错误响应
+        │   ├── auth.go         # 共享口令：登录页 / 签名 cookie / 失败限速（未配则不启用）
         │   ├── project.go      # 项目接口
         │   ├── resource.go     # 资源上传（multipart 流式落盘）/ 取文件（Range）/ 删除
         │   ├── shot.go         # 分镜 CRUD / 排序 / 候选增删与主版本切换
@@ -266,7 +267,20 @@ pnpm dev:server         # 后端 8080（含 /api 与 dist）
 
 脚本用 `systemd-run --user` 把 `cloudflared` 挂在用户级 unit（默认 `aivideoj-tunnel.service`）上，关掉终端不断线；端口用 `PORT=` 覆盖，unit 名用 `CF_UNIT=` 覆盖。隧道重启后域名会变，`url` 重新取一次。
 
-**这个隧道没有任何鉴权**：链接本身就是凭据，谁拿到谁就能读写项目、资源，以及调用数据库里配的大模型（密钥不回传前端，但能被界面驱使调用）。只给自己临时用，别外传，用完 `stop`。
+**这个隧道前面没有别人替你挡人**。要么配口令，要么只在自己盯着的时候开、用完立刻 `stop`。
+
+### 访问口令
+
+```bash
+AIVIDEOJ_PASSCODE='你的口令' pnpm dev:server    # 或 AIVIDEOJ_PASSCODE=... ./server/bin/aivideoj
+```
+
+- 配了之后除 `/login`、`/logout`、`/api/health` 外全站都要先过口令；登录状态放在签名 cookie 里，7 天有效。改口令等于让所有已登录的会话失效。
+- 不配就完全和以前一样，本地开发不用天天输。
+- 同一来源失败 10 次锁 10 分钟（按 `CF-Connecting-IP` 计数，经隧道进来时就是真实客户端 IP）。
+- `./scripts/tunnel.sh start` 会顺手探一下这层门开没开，没开会直接警告。
+- **它不是账号体系**：口令只有一个，谁拿到都能进，进去都是同一个人，没有身份区分，也没有操作审计。要「某个人能进、另一个人不能」，得上 Cloudflare Access（需要自有域名 + 命名隧道）或真正的登录系统。
+- 忘记登出时访问 `/logout` 清掉本地会话。
 
 ## API
 
