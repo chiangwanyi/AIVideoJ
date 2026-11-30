@@ -146,7 +146,7 @@ func (s *Server) addShotTake(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if req.ResourceID <= 0 {
-		writeError(w, http.StatusBadRequest, "请选择一条视频资源作为候选")
+		writeError(w, http.StatusBadRequest, "请选择一条视频素材作为候选")
 		return
 	}
 	if req.Seed != nil && *req.Seed < 0 {
@@ -154,15 +154,25 @@ func (s *Server) addShotTake(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// 片长探测是尽力而为：没装 ffmpeg 或文件异常时退化成 0，
-	// 只影响统计精度，不该挡住「把这条视频挂成候选」这件正事。
-	res, err := s.resources.Get(pid, req.ResourceID)
+	// 候选只能用项目里引用到的素材：素材库里有、但没加进这个项目的不算数。
+	a, err := s.assets.Get(req.ResourceID)
 	if err != nil {
-		handleResourceError(w, err)
+		handleAssetError(w, err)
 		return
 	}
+	if linked, err := s.assets.IsLinked(pid, a.ID); err != nil {
+		logServerError("查询素材引用", err)
+		writeError(w, http.StatusInternalServerError, "校验素材引用失败")
+		return
+	} else if !linked {
+		writeError(w, http.StatusBadRequest, "这条素材还没加入项目，先去资源里引用它")
+		return
+	}
+
+	// 片长探测是尽力而为：没装 ffmpeg 或文件异常时退化成 0，
+	// 只影响统计精度，不该挡住「把这条视频挂成候选」这件正事。
 	var duration float64
-	if info, err := media.ProbeMedia(s.resources.FilePath(res.ProjectID, res.Stored)); err == nil {
+	if info, err := media.ProbeMedia(s.assets.Path(a.Stored)); err == nil {
 		duration = info.Duration
 	}
 
@@ -224,8 +234,8 @@ func writeShotError(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusNotFound, "分镜不存在")
 	case errors.Is(err, store.ErrTakeNotFound):
 		writeError(w, http.StatusNotFound, "候选不存在")
-	case errors.Is(err, store.ErrResourceNotFound):
-		writeError(w, http.StatusNotFound, "资源不存在")
+	case errors.Is(err, store.ErrAssetNotFound):
+		writeError(w, http.StatusNotFound, "素材不存在")
 	default:
 		var input store.ShotInputError
 		if errors.As(err, &input) {

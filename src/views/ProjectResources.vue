@@ -1,46 +1,47 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
+import AssetCard from '../components/AssetCard.vue'
+import AssetPickerDialog from '../components/AssetPickerDialog.vue'
+import AssetPreview from '../components/AssetPreview.vue'
 import ConfirmDialog from '../components/ConfirmDialog.vue'
-import ResourceCard from '../components/ResourceCard.vue'
 import ResourceEditor from '../components/ResourceEditor.vue'
-import ResourcePreview from '../components/ResourcePreview.vue'
-import ResourceTextDialog from '../components/ResourceTextDialog.vue'
-import { api, uploadResources } from '../lib/api'
+import { api } from '../lib/api'
 import { loadCapabilities } from '../lib/caps'
 import { formatBytes } from '../lib/format'
-import { ACCEPT_ATTR, RESOURCE_EXT, RESOURCE_KINDS } from '../lib/resource'
+import { ASSET_EXT, ASSET_KINDS, kindLabel } from '../lib/resource'
 import { toast } from '../lib/toast'
-import type { Resource, ResourceKind } from '../lib/types'
+import type { Asset, AssetKind } from '../lib/types'
 
+/**
+ * 项目 → 资源。
+ *
+ * 这里不再有上传和新建文本：项目资源只来自素材库的引用。
+ * 删除也只是解除引用 —— 素材本体在素材页，删它会连带影响所有引用它的项目，
+ * 那条路不在项目里走，免得在一个片子里手滑删掉全局素材。
+ */
 const props = defineProps<{ projectId: number }>()
 
-const items = ref<Resource[]>([])
+const items = ref<Asset[]>([])
 const loading = ref(true)
-const filter = ref<'all' | ResourceKind>('all')
-const dragging = ref(false)
-const input = ref<HTMLInputElement | null>(null)
-
-const uploading = reactive({ active: false, percent: 0, total: 0 })
+const filter = ref<'all' | AssetKind>('all')
 
 const tabs = computed(() => [
   { key: 'all' as const, label: '全部', count: items.value.length },
-  ...RESOURCE_KINDS.map((k) => ({
+  ...ASSET_KINDS.map((k) => ({
     key: k.key,
     label: k.label,
-    count: items.value.filter((r) => r.kind === k.key).length,
+    count: items.value.filter((a) => a.kind === k.key).length,
   })),
 ])
 
 const filtered = computed(() =>
-  filter.value === 'all' ? items.value : items.value.filter((r) => r.kind === filter.value),
+  filter.value === 'all' ? items.value : items.value.filter((a) => a.kind === filter.value),
 )
 
-const totalSize = computed(() => items.value.reduce((sum, r) => sum + r.size, 0))
-
-/** 类型说明从白名单生成，省得加了扩展名忘了改文案。 */
-const kindsText = computed(() => RESOURCE_KINDS.map((k) => k.label).join(' / '))
+const totalSize = computed(() => items.value.reduce((sum, a) => sum + a.size, 0))
+const kindsText = computed(() => ASSET_KINDS.map((k) => k.label).join(' / '))
 const extHint = computed(() =>
-  RESOURCE_KINDS.map((k) => `${k.label} ${RESOURCE_EXT[k.key].join(' / ')}`).join(' · '),
+  ASSET_KINDS.map((k) => `${k.label} ${ASSET_EXT[k.key].join(' / ')}`).join(' · '),
 )
 
 async function load() {
@@ -56,114 +57,85 @@ async function load() {
 
 onMounted(load)
 
-/** 没有 ffmpeg 的部署（APK）不显示编辑按钮，别让用户点进去吃 503 */
-const editable = ref(true)
+/** 没有 ffmpeg 的部署不显示编辑按钮，别让用户点进去吃 503 */
+const editable = ref(false)
 onMounted(() => {
   void loadCapabilities().then((c) => {
     editable.value = c.editing
   })
 })
 
-/* ---------- 上传 ---------- */
+/* ---------- 从素材库添加 ---------- */
 
-function pick() {
-  input.value?.click()
-}
+const picker = reactive({ open: false, busy: false, error: '' })
 
-async function addFiles(files: File[]) {
-  if (!files.length) return
-  uploading.active = true
-  uploading.percent = 0
-  uploading.total = files.length
+async function submitPick(ids: number[]) {
+  picker.busy = true
+  picker.error = ''
   try {
-    const res = await uploadResources(props.projectId, files, (p) => (uploading.percent = p))
-    items.value = [...res.items, ...items.value]
-    if (res.items.length && filter.value !== 'all' && !res.items.some((r) => r.kind === filter.value)) {
-      filter.value = 'all'
-    }
-    if (res.errors.length) toast(res.errors.join('；'), 'error')
+    items.value = await api.linkResources(props.projectId, ids)
+    picker.open = false
+    toast(`已加入 ${ids.length} 个素材`, 'success')
   } catch (e) {
-    toast(e instanceof Error ? e.message : String(e), 'error')
+    picker.error = e instanceof Error ? e.message : String(e)
   } finally {
-    uploading.active = false
+    picker.busy = false
   }
-}
-
-function onPick(e: Event) {
-  const el = e.target as HTMLInputElement
-  if (el.files?.length) void addFiles(Array.from(el.files))
-  el.value = ''
-}
-
-function onDragOver(e: DragEvent) {
-  e.preventDefault()
-  dragging.value = true
-}
-
-function onDragLeave(e: DragEvent) {
-  const el = e.currentTarget as HTMLElement
-  if (!el.contains(e.relatedTarget as Node)) dragging.value = false
-}
-
-function onDrop(e: DragEvent) {
-  dragging.value = false
-  const files = e.dataTransfer?.files
-  if (files?.length) void addFiles(Array.from(files))
 }
 
 /* ---------- 预览 ---------- */
 
-const preview = reactive({ open: false, resource: null as Resource | null })
+const preview = reactive({ open: false, asset: null as Asset | null })
 
-function openPreview(r: Resource) {
-  preview.resource = r
+function openPreview(a: Asset) {
+  preview.asset = a
   preview.open = true
 }
 
 /* ---------- 编辑器（视频时间轴） ---------- */
 
-const editor = reactive({ open: false, resource: null as Resource | null })
+const editor = reactive({ open: false, asset: null as Asset | null })
 
-function openEditor(r: Resource) {
-  editor.resource = r
+function openEditor(a: Asset) {
+  editor.asset = a
   editor.open = true
 }
 
-/** 编辑器产出的新资源直接插到列表头，不用等用户手动刷新。 */
-function onEdited(r: Resource) {
-  if (items.value.some((x) => x.id === r.id)) return
-  items.value = [r, ...items.value]
-  if (filter.value !== 'all' && filter.value !== r.kind) filter.value = 'all'
-  toast(`已生成「${r.name}」`, 'success')
+/** 编辑器产出的新素材已经自动引用进项目，直接插到列表头 */
+function onEdited(a: Asset) {
+  if (items.value.some((x) => x.id === a.id)) return
+  items.value = [a, ...items.value]
+  if (filter.value !== 'all' && filter.value !== a.kind) filter.value = 'all'
+  toast(`已生成「${a.name}」`, 'success')
 }
 
-/** 编辑器关掉时补一次全量拉取：任务可能在后台跑完，列表不能停在旧状态。 */
+/** 关掉编辑器补一次全量拉取：任务可能在后台跑完，列表不能停在旧状态 */
 function onEditorClose() {
   editor.open = false
   void load()
 }
 
-/* ---------- 删除 ---------- */
+/* ---------- 解除引用 ---------- */
 
 const removing = reactive({
   open: false,
-  resource: null as Resource | null,
+  asset: null as Asset | null,
   busy: false,
   error: '',
 })
 
-function askRemove(r: Resource) {
-  Object.assign(removing, { open: true, resource: r, busy: false, error: '' })
+function askRemove(a: Asset) {
+  Object.assign(removing, { open: true, asset: a, busy: false, error: '' })
 }
 
 async function confirmRemove() {
-  if (!removing.resource) return
+  if (!removing.asset) return
   removing.busy = true
   removing.error = ''
   try {
-    await api.deleteResource(props.projectId, removing.resource.id)
-    items.value = items.value.filter((r) => r.id !== removing.resource!.id)
-    if (preview.resource?.id === removing.resource.id) preview.open = false
+    await api.unlinkResource(props.projectId, removing.asset.id)
+    items.value = items.value.filter((a) => a.id !== removing.asset!.id)
+    if (preview.asset?.id === removing.asset.id) preview.open = false
     removing.open = false
   } catch (e) {
     removing.error = e instanceof Error ? e.message : String(e)
@@ -171,35 +143,15 @@ async function confirmRemove() {
     removing.busy = false
   }
 }
-
-/* ---------- 新建文本 ---------- */
-
-const composer = reactive({ open: false, busy: false, error: '' })
-
-async function submitText(payload: { name: string; content: string }) {
-  composer.busy = true
-  composer.error = ''
-  try {
-    const created = await api.createTextResource(props.projectId, payload.name, payload.content)
-    items.value = [created, ...items.value]
-    if (filter.value !== 'all' && filter.value !== 'text') filter.value = 'all'
-    composer.open = false
-  } catch (e) {
-    composer.error = e instanceof Error ? e.message : String(e)
-  } finally {
-    composer.busy = false
-  }
-}
 </script>
 
 <template>
   <div>
-    <!-- 窄屏标题与操作按钮分两行，标题区不再被两个按钮压成窄列 -->
     <div class="flex flex-wrap items-start gap-x-3 gap-y-2.5">
       <div class="min-w-0 flex-1 max-sm:basis-full">
         <h2 class="text-[15px] font-semibold tracking-tight text-fg">资源</h2>
         <p class="mt-0.5 text-[11.5px] text-fg-subtle">
-          {{ kindsText }}，文件落在该项目的资源目录里
+          从素材库引用，{{ kindsText }}
           <template v-if="items.length">
             · <span class="font-mono">{{ items.length }}</span> 个，
             <span class="font-mono">{{ formatBytes(totalSize) }}</span>
@@ -209,82 +161,27 @@ async function submitText(payload: { name: string; content: string }) {
       <div
         class="ml-auto flex shrink-0 gap-2 max-sm:ml-0 max-sm:w-full max-sm:[&>*]:flex-1 max-sm:[&>*]:justify-center"
       >
-        <button
-          type="button"
+        <a
+          href="#/assets"
           class="inline-flex h-[30px] items-center gap-1.5 rounded-lg border border-line bg-raised/60 px-3 text-[12.5px] text-fg transition hover:bg-raised"
-          @click="composer.open = true"
         >
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
-            <path d="M5 4h9l5 5v11H5zM14 4v5h5M8 13h8M8 16.5h5" />
-          </svg>
-          新建文本
-        </button>
+          去素材库
+        </a>
         <button
           type="button"
           class="inline-flex h-[30px] items-center gap-1.5 rounded-lg bg-violet-600 px-3 text-[12.5px] font-medium text-white transition hover:bg-violet-500"
-          @click="pick"
+          @click="picker.open = true"
         >
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M12 16V4m0 0L8 8m4-4l4 4M5 17v2h14v-2" />
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round">
+            <path d="M12 5v14M5 12h14" />
           </svg>
-          上传文件
+          从素材库添加
         </button>
-      </div>
-    </div>
-
-    <input
-      ref="input"
-      type="file"
-      multiple
-      :accept="ACCEPT_ATTR"
-      class="hidden"
-      @change="onPick"
-    />
-
-    <!-- 拖拽区 -->
-    <div
-      class="mt-4 rounded-xl border border-dashed px-4 py-5 transition"
-      :class="
-        dragging
-          ? 'border-violet-500/60 bg-violet-500/[0.06]'
-          : 'border-line bg-soft hover:border-line-strong'
-      "
-      @dragover="onDragOver"
-      @dragleave="onDragLeave"
-      @drop="onDrop"
-      @click="pick"
-    >
-      <div class="flex items-center gap-3">
-        <span class="grid size-9 shrink-0 place-items-center rounded-lg border border-line text-fg-subtle">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M12 16V4m0 0L8 8m4-4l4 4M5 17v2h14v-2" />
-          </svg>
-        </span>
-        <div class="min-w-0">
-          <p class="text-[12.5px] text-fg-body">拖拽文件到这里，或点击选择</p>
-          <p class="mt-0.5 text-[11px] text-fg-subtle">
-            {{ extHint }}
-          </p>
-        </div>
-      </div>
-    </div>
-
-    <!-- 上传进度 -->
-    <div v-if="uploading.active" class="mt-3 rounded-lg border border-line bg-panel/70 px-3 py-2">
-      <div class="flex items-center justify-between text-[11.5px] text-fg-muted">
-        <span>正在上传 {{ uploading.total }} 个文件…</span>
-        <span class="font-mono">{{ uploading.percent }}%</span>
-      </div>
-      <div class="mt-1.5 h-1 overflow-hidden rounded-full bg-soft-strong">
-        <div
-          class="h-full rounded-full bg-gradient-to-r from-violet-500 to-cyan-400 transition-[width] duration-150"
-          :style="{ width: `${uploading.percent}%` }"
-        />
       </div>
     </div>
 
     <!-- 筛选 -->
-    <div class="mt-5 flex w-fit gap-0.5 rounded-lg border border-line bg-panel p-0.5">
+    <div v-if="items.length" class="mt-5 flex w-fit gap-0.5 rounded-lg border border-line bg-panel p-0.5">
       <button
         v-for="t in tabs"
         :key="t.key"
@@ -313,14 +210,15 @@ async function submitText(payload: { name: string; content: string }) {
       v-else-if="filtered.length"
       class="mt-3 grid grid-cols-[repeat(auto-fill,minmax(216px,1fr))] gap-3"
     >
-      <ResourceCard
-        v-for="r in filtered"
-        :key="r.id"
-        :resource="r"
+      <AssetCard
+        v-for="a in filtered"
+        :key="a.id"
+        :asset="a"
         :editable="editable"
-        @open="openPreview(r)"
-        @edit="openEditor(r)"
-        @remove="askRemove(r)"
+        action-label="从本项目移出"
+        @open="openPreview(a)"
+        @edit="openEditor(a)"
+        @remove="askRemove(a)"
       />
     </div>
 
@@ -334,40 +232,40 @@ async function submitText(payload: { name: string; content: string }) {
         </svg>
       </div>
       <p class="text-[12.5px] text-fg-body">
-        {{ filter === 'all' ? '还没有资源' : `还没有${tabs.find((t) => t.key === filter)?.label}资源` }}
+        {{ filter === 'all' ? '还没有引用素材' : `还没有引用${kindLabel(filter)}素材` }}
       </p>
       <p class="text-[11.5px] text-fg-subtle">
-        拖文件进来，或点右上角「上传文件」/「新建文本」
+        点右上角「从素材库添加」把已有素材引进来；素材库在左侧导航里
+      </p>
+      <p class="mt-1 max-w-[420px] text-[10.5px] leading-relaxed text-fg-faint">
+        {{ extHint }}
       </p>
     </div>
 
-    <ResourcePreview
-      :open="preview.open"
-      :resource="preview.resource"
-      @close="preview.open = false"
+    <AssetPickerDialog
+      :open="picker.open"
+      :linked-ids="items.map((a) => a.id)"
+      :busy="picker.busy"
+      :error="picker.error"
+      @close="picker.open = false"
+      @submit="submitPick"
     />
+
+    <AssetPreview :open="preview.open" :asset="preview.asset" @close="preview.open = false" />
 
     <ResourceEditor
       :open="editor.open"
       :project-id="projectId"
-      :resource="editor.resource"
+      :asset="editor.asset"
       @close="onEditorClose"
       @created="onEdited"
     />
 
-    <ResourceTextDialog
-      :open="composer.open"
-      :busy="composer.busy"
-      :error="composer.error"
-      @close="composer.open = false"
-      @submit="submitText"
-    />
-
     <ConfirmDialog
       :open="removing.open"
-      title="删除资源"
-      :message="`「${removing.resource?.name ?? ''}」会从磁盘删除，不可恢复。${removing.error ? `（${removing.error}）` : ''}`"
-      confirm-text="删除"
+      title="移出项目"
+      :message="`「${removing.asset?.name ?? ''}」只是从本项目移出，素材库里还留着，别的项目也不受影响。${removing.error ? `（${removing.error}）` : ''}`"
+      confirm-text="移出"
       danger
       :busy="removing.busy"
       @close="removing.open = false"

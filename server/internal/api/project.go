@@ -84,8 +84,9 @@ func (s *Server) deleteProject(w http.ResponseWriter, r *http.Request) {
 		handleStoreError(w, err)
 		return
 	}
-	// 项目行删掉后，资源记录由外键级联清掉；磁盘目录得手动清，不然视频会一直躺在硬盘里。
-	s.resources.Purge(id)
+	// 项目行删掉后，引用由外键级联清掉；素材本体留在素材库里 ——
+	// 片子删了不代表素材没用，用户随时可能重开一个项目接着用。
+	s.assets.PurgeProject(id)
 	w.WriteHeader(http.StatusNoContent)
 }
 

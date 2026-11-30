@@ -26,8 +26,8 @@ type Config struct {
 	Addr string
 	// DBPath SQLite 文件路径，目录不存在会自动创建。
 	DBPath string
-	// ResourceDir 资源根目录。空则取 DBPath 同级的 resources/。
-	ResourceDir string
+	// AssetDir 素材根目录。空则取 DBPath 同级的 assets/。
+	AssetDir string
 	// DistDirs 前端构建产物候选目录，按顺序取第一个存在的。空则不托管前端。
 	DistDirs []string
 	// SkillsDir 技能根目录（内含 <id>/SKILL.md）。空则按 candidates 顺序探测。
@@ -88,25 +88,32 @@ func Start(cfg Config) (*App, error) {
 	}
 	log.Printf("SQLite 已就绪: %s", cfg.DBPath)
 
-	resDir := strings.TrimSpace(cfg.ResourceDir)
-	if resDir == "" {
-		resDir = store.ResourceRoot(cfg.DBPath)
+	assetDir := strings.TrimSpace(cfg.AssetDir)
+	if assetDir == "" {
+		assetDir = store.AssetRoot(cfg.DBPath)
 	}
-	if err := os.MkdirAll(resDir, 0o755); err != nil {
+	if err := os.MkdirAll(assetDir, 0o755); err != nil {
 		db.Close()
-		return nil, fmt.Errorf("创建资源目录 %s: %w", resDir, err)
+		return nil, fmt.Errorf("创建素材目录 %s: %w", assetDir, err)
 	}
-	log.Printf("资源目录: %s", resDir)
+	// 老库把文件放在 data/resources/<projectId>/ 下，升级后统一搬到素材目录。
+	// 幂等：目录不存在就直接跳过，跑第二遍什么也不做。
+	if moved, err := store.MoveLegacyFiles(store.LegacyResourceRoot(cfg.DBPath), assetDir); err != nil {
+		log.Printf("迁移旧资源文件失败（素材库仍可用，旧文件留在原目录）: %v", err)
+	} else if moved > 0 {
+		log.Printf("已把 %d 个旧资源文件迁入素材库: %s", moved, assetDir)
+	}
+	log.Printf("素材目录: %s", assetDir)
 
 	skills := skill.NewRegistry(skillDirs(cfg))
 	log.Printf("技能目录: %s", skills.Dir())
 
-	resources := store.NewResourceStore(db, resDir)
+	assets := store.NewAssetStore(db, assetDir)
 
 	srv := api.New(api.Options{
 		Projects:    store.NewProjectStore(db),
-		Resources:   resources,
-		Shots:       store.NewShotStore(db, resources),
+		Assets:      assets,
+		Shots:       store.NewShotStore(db, assets),
 		LLM:         store.NewLlmStore(db),
 		LLMCalls:    store.NewLlmCallStore(db),
 		Skills:      skills,

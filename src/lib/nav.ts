@@ -70,6 +70,12 @@ export const WORKBENCH_NAV: WorkbenchNavItem[] = [
     href: '#/',
     icon: 'M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z',
   },
+  {
+    key: 'assets',
+    label: '素材',
+    href: '#/assets',
+    icon: 'M4 5h7l2 2h7v12H4zM4 12l4-2 3 2 3-3 4 4',
+  },
   ...SETTINGS_SECTIONS.map((s) => ({
     key: s.key,
     label: s.label,

@@ -23,17 +23,17 @@ import (
 // 已有视频资源里挑（例如视频编辑器截出来的片段）。表结构按生成链路预留了 seed/note，
 // 接上工作流后只是多一条「生成完成后自动落一条 Take」的路径。
 type Shot struct {
-	ID            int64     `json:"id"`
-	ProjectID     int64     `json:"projectId"`
-	Position      int       `json:"position"`
-	Name          string    `json:"name"`
-	ShotType      string    `json:"shotType"` // 生成模板类型，决定接哪套工作流
-	Ratio         string    `json:"ratio"`
-	DurationSec   float64   `json:"durationSec"` // 计划时长，候选缺失时用于估算成片长度
-	Note          string    `json:"note"`
-	PromptEN      string    `json:"promptEn"` // 英文原始提示词，生成时直接喂模型
-	PromptZH      string    `json:"promptZh"` // 中文翻译，只用于界面阅读
-	// PromptResourceID 指向项目资源里那份提示词文本（resources.kind = text）。
+	ID          int64   `json:"id"`
+	ProjectID   int64   `json:"projectId"`
+	Position    int     `json:"position"`
+	Name        string  `json:"name"`
+	ShotType    string  `json:"shotType"` // 生成模板类型，决定接哪套工作流
+	Ratio       string  `json:"ratio"`
+	DurationSec float64 `json:"durationSec"` // 计划时长，候选缺失时用于估算成片长度
+	Note        string  `json:"note"`
+	PromptEN    string  `json:"promptEn"` // 英文原始提示词，生成时直接喂模型
+	PromptZH    string  `json:"promptZh"` // 中文翻译，只用于界面阅读
+	// PromptResourceID 指向素材库里那份提示词文本（assets.kind = text）。
 	// 提示词既是分镜字段，也是可以浏览 / 下载 / 备份的项目资产，两处内容由
 	// syncPromptResource 单点写入，不允许别处改这份文件。
 	PromptResourceID int64     `json:"promptResourceId"`
@@ -97,10 +97,10 @@ var shotTypes = map[string]string{
 
 type ShotStore struct {
 	db  *sql.DB
-	res *ResourceStore // 提示词镜像要落资源目录，没有它就不写资源（单测/裁剪场景）
+	res *AssetStore // 提示词镜像要落素材库，没有它就不写素材（单测/裁剪场景）
 }
 
-func NewShotStore(db *sql.DB, res *ResourceStore) *ShotStore {
+func NewShotStore(db *sql.DB, res *AssetStore) *ShotStore {
 	return &ShotStore{db: db, res: res}
 }
 
@@ -155,7 +155,7 @@ func (s *ShotStore) takesForProject(projectID int64) ([]Take, error) {
 	rows, err := s.db.Query(`
 		SELECT `+takeColumns+`
 		FROM takes t
-		JOIN resources r ON r.id = t.resource_id
+		JOIN assets r ON r.id = t.resource_id
 		JOIN shots s ON s.id = t.shot_id
 		WHERE s.project_id = ?
 		ORDER BY t.created_at ASC, t.id ASC`, projectID)
@@ -191,7 +191,7 @@ func (s *ShotStore) Get(projectID, shotID int64) (Shot, error) {
 	rows, err := s.db.Query(`
 		SELECT `+takeColumns+`
 		FROM takes t
-		JOIN resources r ON r.id = t.resource_id
+		JOIN assets r ON r.id = t.resource_id
 		JOIN shots s ON s.id = t.shot_id
 		WHERE t.shot_id = ? ORDER BY t.created_at ASC, t.id ASC`, shotID)
 	if err != nil {
@@ -341,7 +341,7 @@ func (s *ShotStore) withPromptResource(projectID int64, sh Shot) Shot {
 	return sh
 }
 
-// syncPromptResource 让 resources 里那份提示词文本跟分镜字段保持一致。
+// syncPromptResource 让素材库里那份提示词文本跟分镜字段保持一致。
 //
 // 单点写入：只有这里能改这个文件，界面上那份文本资源是只读快照（没开编辑接口），
 // 所以不存在两边各改一半的问题。文件内容不含时间戳，内容没变就不重写磁盘。
@@ -353,42 +353,50 @@ func (s *ShotStore) syncPromptResource(projectID int64, sh Shot) (int64, error) 
 	name := promptResourceName(sh)
 
 	if sh.PromptResourceID > 0 {
-		cur, err := s.res.Get(projectID, sh.PromptResourceID)
+		cur, err := s.res.Get(sh.PromptResourceID)
 		if err == nil {
-			path := s.res.FilePath(projectID, cur.Stored)
-			old, readErr := os.ReadFile(path)
+			full := s.res.Path(cur.Stored)
+			old, readErr := os.ReadFile(full)
 			changed := readErr != nil || string(old) != content
 			if changed {
-				if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
-					return cur.ID, fmt.Errorf("写入提示词资源: %w", err)
+				if err := os.WriteFile(full, []byte(content), 0o644); err != nil {
+					return cur.ID, fmt.Errorf("写入提示词素材: %w", err)
 				}
 			}
-			// 分镜改名 / 换位置后，资源名也得跟着走，否则资源列表里对不上号。
+			// 分镜改名 / 换位置后，素材名也得跟着走，否则资源列表里对不上号。
 			if changed || cur.Name != name || cur.Size != int64(len(content)) {
-				if err := s.res.RenameAndResize(projectID, cur.ID, name, int64(len(content))); err != nil {
+				if err := s.res.RenameAndResize(cur.ID, name, int64(len(content))); err != nil {
 					return cur.ID, err
 				}
 			}
 			return cur.ID, nil
 		}
-		if !errors.Is(err, ErrResourceNotFound) {
+		if !errors.Is(err, ErrAssetNotFound) {
 			return sh.PromptResourceID, err
 		}
-		// 资源被人在资源页删了：下面重建一份，不让分镜指着一个不存在的 ID。
+		// 素材被人在素材页删了：下面重建一份，不让分镜指着一个不存在的 ID。
 	}
 
-	dir, err := s.res.EnsureProjectDir(projectID)
+	dir, err := s.res.EnsureDir()
 	if err != nil {
 		return 0, err
 	}
 	stored := StoredName(".md")
-	if err := os.WriteFile(filepath.Join(dir, stored), []byte(content), 0o644); err != nil {
-		return 0, fmt.Errorf("写入提示词资源: %w", err)
+	full := filepath.Join(dir, stored)
+	if err := os.WriteFile(full, []byte(content), 0o644); err != nil {
+		return 0, fmt.Errorf("写入提示词素材: %w", err)
 	}
-	res, err := s.res.Create(projectID, name, KindText, ".md", MimeOf(".md", KindText), stored, int64(len(content)))
+	res, err := s.res.Create(Asset{
+		Name: name, Kind: KindText, Ext: ".md", MIME: MimeOf(".md", KindText),
+		Size: int64(len(content)), Source: SourcePrompt,
+	}, stored)
 	if err != nil {
-		_ = os.Remove(filepath.Join(dir, stored))
+		_ = os.Remove(full)
 		return 0, err
+	}
+	// 提示词文本也是素材，得挂进项目引用，否则项目资源页看不到它
+	if err := s.res.Link(projectID, []int64{res.ID}); err != nil {
+		return res.ID, err
 	}
 	if _, err := s.db.Exec(
 		`UPDATE shots SET prompt_resource_id = ? WHERE project_id = ? AND id = ?`,
@@ -459,7 +467,7 @@ func (s *ShotStore) Delete(projectID, shotID int64) error {
 		return ErrShotNotFound
 	}
 	if promptResID > 0 && s.res != nil {
-		if _, err := s.res.Delete(projectID, promptResID); err != nil && !errors.Is(err, ErrResourceNotFound) {
+		if _, err := s.res.Delete(promptResID); err != nil && !errors.Is(err, ErrAssetNotFound) {
 			logServerError("删除分镜提示词资源", err)
 		}
 	}
@@ -550,14 +558,14 @@ func (s *ShotStore) AddTake(projectID, shotID, resourceID int64, seed *int64, no
 
 	var kind string
 	if err := s.db.QueryRow(
-		`SELECT kind FROM resources WHERE project_id = ? AND id = ?`, projectID, resourceID,
+		`SELECT kind FROM assets WHERE id = ?`, resourceID,
 	).Scan(&kind); errors.Is(err, sql.ErrNoRows) {
-		return Shot{}, ErrResourceNotFound
+		return Shot{}, ErrAssetNotFound
 	} else if err != nil {
-		return Shot{}, fmt.Errorf("查询资源: %w", err)
+		return Shot{}, fmt.Errorf("查询素材: %w", err)
 	}
 	if kind != KindVideo {
-		return Shot{}, badShotInput("只有视频资源能作为分镜候选")
+		return Shot{}, badShotInput("只有视频素材能作为分镜候选")
 	}
 
 	note = strings.TrimSpace(note)
@@ -763,7 +771,8 @@ func scanTake(sc scanner) (Take, error) {
 		t.Seed = &v
 	}
 	t.IsPrimary = primary == 1
-	t.URL = fmt.Sprintf("/api/projects/%d/resources/%d/file", projectID, t.ResourceID)
+	// 素材文件地址与项目无关：同一段素材被多个项目引用时只有一份文件
+	t.URL = fmt.Sprintf("/api/assets/%d/file", t.ResourceID)
 	t.CreatedAt = parseTime(created)
 	return t, nil
 }

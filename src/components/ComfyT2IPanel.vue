@@ -116,6 +116,26 @@ function reroll() {
   form.seed = randomSeed()
 }
 
+/* ---------- 存进素材库 ---------- */
+
+const savingAsset = ref(false)
+
+async function saveToAssets() {
+  const img = currentImage.value
+  if (!img || savingAsset.value) return
+  savingAsset.value = true
+  try {
+    // 元信息（提示词 / 种子 / 尺寸 / 耗时）由后端从出图记录里整份带过去
+    const res = await api.saveComfyToAssets([img.id])
+    if (res.items.length) toast(`已存进素材库：${res.items[0].name}`, 'success')
+    if (res.errors.length) toast(res.errors.join('；'), 'error')
+  } catch (e) {
+    toast(e instanceof Error ? e.message : String(e), 'error')
+  } finally {
+    savingAsset.value = false
+  }
+}
+
 function elapsedText(ms: number): string {
   const s = Math.round(ms / 1000)
   return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m${String(s % 60).padStart(2, '0')}s`
@@ -344,6 +364,15 @@ onMounted(async () => {
                 @click="reuse(current)"
               >
                 用这组参数
+              </button>
+              <button
+                type="button"
+                :disabled="savingAsset"
+                class="h-[26px] rounded-md bg-violet-600 px-2 text-[11px] font-medium text-white transition hover:bg-violet-500 disabled:cursor-not-allowed disabled:bg-raised disabled:text-fg-subtle"
+                title="连提示词、种子、参数一起存进素材库"
+                @click="saveToAssets"
+              >
+                {{ savingAsset ? '保存中…' : '保存到素材' }}
               </button>
             </div>
           </div>

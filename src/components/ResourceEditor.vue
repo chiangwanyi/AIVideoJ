@@ -2,10 +2,10 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import TimecodeField from './TimecodeField.vue'
 import ResourceTimeline from './ResourceTimeline.vue'
-import { api, filmstripURL, resourceFileURL } from '../lib/api'
+import { api, assetFileURL, filmstripURL } from '../lib/api'
 import { formatBytes, formatTimecode } from '../lib/format'
 import { kindLabel } from '../lib/resource'
-import type { EditJob, MediaInfo, Resource } from '../lib/types'
+import type { Asset, EditJob, MediaInfo } from '../lib/types'
 
 /**
  * 视频编辑器：时间轴 + 播放器 + 三个操作。
@@ -15,13 +15,13 @@ import type { EditJob, MediaInfo, Resource } from '../lib/types'
  */
 const props = defineProps<{
   projectId: number
-  resource: Resource | null
+  asset: Asset | null
   open: boolean
 }>()
 
 const emit = defineEmits<{
   close: []
-  created: [Resource]
+  created: [Asset]
 }>()
 
 /* ---------- 媒体信息 ---------- */
@@ -155,7 +155,7 @@ function reset() {
 }
 
 async function load() {
-  const r = props.resource
+  const r = props.asset
   if (!props.open || !r) return
   reset()
   loading.value = true
@@ -194,7 +194,7 @@ function loadStrip(id: number) {
 const tab = ref<'clip' | 'frame' | 'audio'>('clip')
 const name = ref('')
 const job = ref<EditJob | null>(null)
-const result = ref<Resource | null>(null)
+const result = ref<Asset | null>(null)
 const opError = ref('')
 
 const busy = computed(() => job.value?.status === 'queued' || job.value?.status === 'running')
@@ -216,8 +216,8 @@ function pollJob(id: string) {
       const j = await api.getJob(id)
       job.value = j
       if (j.status === 'done') {
-        result.value = j.resource ?? null
-        if (j.resource) emit('created', j.resource)
+        result.value = j.asset ?? null
+        if (j.asset) emit('created', j.asset)
         return
       }
       if (j.status === 'failed') return
@@ -230,7 +230,7 @@ function pollJob(id: string) {
 }
 
 async function run(kind: 'clip' | 'frame' | 'audio') {
-  const r = props.resource
+  const r = props.asset
   if (!r || busy.value) return
   opError.value = ''
   result.value = null
@@ -324,7 +324,7 @@ watch(() => props.open, (open) => {
 })
 
 // 放在最后注册：immediate 会同步执行 load → reset，而 reset 用到上面声明的 ref。
-watch(() => [props.open, props.resource?.id], load, { immediate: true })
+watch(() => [props.open, props.asset?.id], load, { immediate: true })
 
 const tabs: { key: 'clip' | 'frame' | 'audio'; label: string }[] = [
   { key: 'clip', label: '截取片段' },
@@ -337,7 +337,7 @@ const codecText = computed(() =>
   info.value ? [info.value.videoCodec, info.value.audioCodec].filter(Boolean).join(' / ') : '—',
 )
 const placeholderName = computed(() => {
-  const base = props.resource?.name.replace(/\.[^.]+$/, '') ?? '视频'
+  const base = props.asset?.name.replace(/\.[^.]+$/, '') ?? '视频'
   if (tab.value === 'frame') return `${base} · 帧 ${formatTimecode(current.value)}`
   const tag = tab.value === 'audio' ? '音频' : '片段'
   return `${base} · ${tag} ${formatTimecode(inPoint.value)}-${formatTimecode(outPoint.value, false)}`
@@ -347,7 +347,7 @@ const placeholderName = computed(() => {
 <template>
   <Teleport to="body">
     <Transition name="fade">
-      <div v-if="open && resource" class="fixed inset-0 z-40 flex flex-col bg-canvas" role="dialog" aria-modal="true">
+      <div v-if="open && asset" class="fixed inset-0 z-40 flex flex-col bg-canvas" role="dialog" aria-modal="true">
         <!-- 顶栏 -->
         <header class="flex h-[52px] shrink-0 items-center gap-3 border-b border-line px-3 sm:px-4">
           <button
@@ -364,9 +364,9 @@ const placeholderName = computed(() => {
           </button>
 
           <span class="rounded border border-violet-500/40 bg-violet-500/10 px-1.5 py-px text-[10px] text-brand">编辑器</span>
-          <p :title="resource.name" class="min-w-0 truncate text-[12.5px] text-fg">{{ resource.name }}</p>
+          <p :title="asset.name" class="min-w-0 truncate text-[12.5px] text-fg">{{ asset.name }}</p>
           <span class="shrink-0 rounded border border-line bg-soft px-1.5 py-px text-[10px] text-fg-subtle">
-            {{ kindLabel(resource.kind) }}
+            {{ kindLabel(asset.kind) }}
           </span>
 
           <div class="ml-auto hidden items-center gap-3 font-mono text-[10.5px] text-fg-subtle sm:flex">
@@ -376,7 +376,7 @@ const placeholderName = computed(() => {
             <i class="h-2.5 w-px bg-soft-strong" />
             <span>{{ codecText }}</span>
             <i class="h-2.5 w-px bg-soft-strong" />
-            <span>{{ formatBytes(resource.size) }}</span>
+            <span>{{ formatBytes(asset.size) }}</span>
           </div>
         </header>
 
@@ -386,7 +386,7 @@ const placeholderName = computed(() => {
             <div class="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden bg-black p-4 max-sm:h-[34vh] max-sm:flex-none max-sm:p-0">
               <video
                 ref="video"
-                :src="resource.url"
+                :src="asset.url"
                 :muted="muted"
                 preload="auto"
                 playsinline
@@ -701,7 +701,7 @@ const placeholderName = computed(() => {
                 </div>
                 <div class="mt-2 flex gap-1.5">
                   <a
-                    :href="resourceFileURL(projectId, result.id, true)"
+                    :href="assetFileURL(result.id, true)"
                     class="inline-flex h-[26px] items-center rounded-md border border-line bg-raised/70 px-2 text-[11.5px] text-fg transition hover:bg-raised"
                   >
                     下载

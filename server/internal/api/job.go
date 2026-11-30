@@ -31,15 +31,15 @@ const (
 )
 
 type Job struct {
-	ID         string          `json:"id"`
-	Kind       string          `json:"kind"`
-	Status     string          `json:"status"`
-	Progress   float64         `json:"progress"`
-	Message    string          `json:"message"`
-	Error      string          `json:"error"`
-	Resource   *store.Resource `json:"resource,omitempty"`
-	CreatedAt  time.Time       `json:"createdAt"`
-	FinishedAt time.Time       `json:"finishedAt"`
+	ID         string       `json:"id"`
+	Kind       string       `json:"kind"`
+	Status     string       `json:"status"`
+	Progress   float64      `json:"progress"`
+	Message    string       `json:"message"`
+	Error      string       `json:"error"`
+	Asset      *store.Asset `json:"asset,omitempty"`
+	CreatedAt  time.Time    `json:"createdAt"`
+	FinishedAt time.Time    `json:"finishedAt"`
 }
 
 type jobStore struct {
@@ -105,13 +105,13 @@ func (s *jobStore) progress(id string, p float64) {
 	})
 }
 
-func (s *jobStore) succeed(id string, res store.Resource) {
+func (s *jobStore) succeed(id string, res store.Asset) {
 	s.update(id, func(j *Job) {
 		j.Status = jobDone
 		j.Progress = 1
 		j.Message = ""
 		j.Error = ""
-		j.Resource = &res
+		j.Asset = &res
 		j.FinishedAt = time.Now().UTC()
 	})
 }

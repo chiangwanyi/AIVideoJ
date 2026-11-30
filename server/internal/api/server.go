@@ -14,14 +14,14 @@ import (
 // Server 是一组 handler 的依赖集合。字段全部私有，外部只能通过 New 构造，
 // 免得有人半路塞一个零值 store 进来。
 type Server struct {
-	projects  *store.ProjectStore
-	resources *store.ResourceStore
-	shots     *store.ShotStore
-	llm       *store.LlmStore
-	llmCalls  *store.LlmCallStore
-	skills    *skill.Registry
-	comfyCfg  *store.ComfyStore
-	comfy     *hostwin.Manager
+	projects *store.ProjectStore
+	assets   *store.AssetStore
+	shots    *store.ShotStore
+	llm      *store.LlmStore
+	llmCalls *store.LlmCallStore
+	skills   *skill.Registry
+	comfyCfg *store.ComfyStore
+	comfy    *hostwin.Manager
 
 	// 出图：comfyClient 负责找 ComfyUI 地址，comfyT2I 负责工作流与产物落盘。
 	comfyClient *comfy.Client
@@ -37,13 +37,13 @@ type Server struct {
 // Options 是组装 Server 所需的依赖。所有 store 必须由调用方用同一个 *sql.DB 构造，
 // 保证一个进程只有一套连接池。
 type Options struct {
-	Projects  *store.ProjectStore
-	Resources *store.ResourceStore
-	Shots     *store.ShotStore
-	LLM       *store.LlmStore
-	LLMCalls  *store.LlmCallStore
-	Skills    *skill.Registry
-	Comfy     *store.ComfyStore
+	Projects *store.ProjectStore
+	Assets   *store.AssetStore
+	Shots    *store.ShotStore
+	LLM      *store.LlmStore
+	LLMCalls *store.LlmCallStore
+	Skills   *skill.Registry
+	Comfy    *store.ComfyStore
 	// ComfyImages 是文生图产物记录；ComfyDir 是图本体落盘目录（通常 <data>/comfy）。
 	// 两者都为空时出图相关接口直接报「未初始化」，进程控制不受影响。
 	ComfyImages *store.ComfyImageStore
@@ -66,7 +66,7 @@ func New(o Options) *Server {
 	s := &Server{
 		comfyClient: client,
 		projects:    o.Projects,
-		resources:   o.Resources,
+		assets:      o.Assets,
 		shots:       o.Shots,
 		llm:         o.LLM,
 		llmCalls:    o.LLMCalls,

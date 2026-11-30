@@ -1,6 +1,6 @@
 # AIVideoJ
 
-AI 视频制作工作台。以「项目」为单位，本地 ComfyUI 为生成工具，负责资源管理、工作流调用、结果沉淀与成片合成。前端 Vue 3 + TypeScript + Tailwind CSS，后端 Go 标准库 + SQLite，包管理 pnpm。
+AI 视频制作工作台。以「项目」为单位，本地 ComfyUI 为生成工具，负责素材管理、工作流调用、结果沉淀与成片合成。素材是全局库，项目只存引用。前端 Vue 3 + TypeScript + Tailwind CSS，后端 Go 标准库 + SQLite，包管理 pnpm。
 
 ## 技术栈
 
@@ -28,21 +28,23 @@ AIVideoJ/                   # ← npm/pnpm 项目根，依赖装在根 node_modu
 │   ├── App.vue             # 壳 + 极简 hash 路由（#/ 工作台首页，#/settings/:section 设置分区，#/p/:id 项目内，#/p/:id/shots/:sid 分镜详情）
 │   ├── views/
 │   │   ├── ProjectListView.vue  # 首页「项目」模块：列表 / 新建 / 编辑 / 删除
+│   │   ├── AssetLibraryView.vue # 首页「素材」模块：全局库，上传 / 新建文本 / 筛选 / 搜索 / 预览 / 删除
 │   │   ├── ProjectView.vue      # 项目壳：侧栏子模块导航（概览 / 资源 / 分镜…）
-│   │   ├── ProjectResources.vue # 资源子模块：上传 / 筛选 / 预览 / 删除
+│   │   ├── ProjectResources.vue # 资源子模块：从素材库引用 / 筛选 / 预览 / 移出
 │   │   ├── ProjectShots.vue     # 分镜子模块：网格 / 拖拽排序 / 新建
 │   │   ├── ShotDetail.vue       # 分镜详情页：参数 / 英文原文 / 美化断句 / 中文翻译
 │   │   └── SettingsView.vue     # 设置页：按 #/settings/:section 渲染分区（大模型 / ComfyUI / Agent SKILL / 通用配置）
 │   ├── components/
-│   │   ├── WorkbenchNav.vue     # 工作台左侧边栏（项目 / 大模型 / ComfyUI / Agent SKILL / 通用配置，同级切换）
+│   │   ├── WorkbenchNav.vue     # 工作台左侧边栏（项目 / 素材 / 大模型 / ComfyUI / Agent SKILL / 通用配置，同级切换）
 │   │   ├── ProjectCard.vue      # 项目卡片
 │   │   ├── ProjectDialog.vue    # 新建 / 编辑弹窗
-│   │   ├── ResourceCard.vue     # 资源卡片（首帧 / 缩略图 / 波形 / 类型占位）
-│   │   ├── ResourcePreview.vue  # 视频 / 图片 / 音频 / 文本预览弹层
+│   │   ├── AssetCard.vue        # 素材卡片（首帧 / 缩略图 / 波形 / 类型占位 + 出处角标 + 引用数）
+│   │   ├── AssetPreview.vue     # 视频 / 图片 / 音频 / 文本预览弹层 + 元信息（提示词 / 种子 / 参数）
+│   │   ├── AssetPickerDialog.vue # 从素材库挑素材加进项目（多选、搜索、已加入置灰）
 │   │   ├── ResourceEditor.vue   # 视频编辑器（时间轴 + 播放器 + 截取/抽帧/提音频）
 │   │   ├── ResourceTimeline.vue # 时间轴本体：尺标 / 胶片条 / 入出点 / 播放头
 │   │   ├── TimecodeField.vue    # 时间码输入框（00:03.480 ⇄ 秒）
-│   │   ├── ResourceTextDialog.vue # 手写文本入库
+│   │   ├── AssetTextDialog.vue  # 手写文本入库
 │   │   ├── ShotCard.vue         # 分镜卡片（主版本首帧 / 状态 / 候选点）
 │   │   ├── ShotDialog.vue       # 新建 / 编辑分镜
 │   │   ├── BilingualPromptTable.vue # 中英逐句对照表（同一滚动容器 → 同步滚动；中文可 contenteditable 改）
@@ -55,8 +57,8 @@ AIVideoJ/                   # ← npm/pnpm 项目根，依赖装在根 node_modu
 │   │   └── ComfyT2IPanel.vue    # ComfyUI「文生图」：提示词 / 画幅 / 种子 / 排队轮询 / 历史出图
 │   ├── lib/
 │   │   ├── api.ts               # 后端请求封装（含 XHR 上传进度）
-│   │   ├── types.ts             # Project / Resource 等类型
-│   │   ├── resource.ts          # 资源类型、扩展名白名单
+│   │   ├── types.ts             # Project / Asset 等类型
+│   │   ├── resource.ts          # 素材类型、扩展名白名单
 │   │   ├── cover.ts             # 封面色板
 │   │   ├── theme.ts             # 主题状态（data-theme + localStorage 持久化）
 │   │   ├── llm.ts               # 大模型服务商预设（地址 / 默认模型 / 是否需要 key）
@@ -88,7 +90,7 @@ AIVideoJ/                   # ← npm/pnpm 项目根，依赖装在根 node_modu
         │   ├── respond.go      # JSON / CORS / 日志 / 错误响应
         │   ├── auth.go         # 共享口令：登录页 / 签名 cookie / 失败限速（未配则不启用）
         │   ├── project.go      # 项目接口
-        │   ├── resource.go     # 资源上传（multipart 流式落盘）/ 取文件（Range）/ 删除
+        │   ├── asset.go        # 素材：上传 / 文本 / ComfyUI 产物入库 / 取文件（Range）/ 删除 + 项目引用增删
         │   ├── shot.go         # 分镜 CRUD / 排序 / 候选增删与主版本切换
         │   ├── edit.go         # 时间轴编辑：元数据 / 胶片条 / 截取 / 抽帧 / 提音频 / 任务查询
         │   ├── job.go          # 编辑任务内存队列（并发上限 / 进度 / 清理）
@@ -102,7 +104,7 @@ AIVideoJ/                   # ← npm/pnpm 项目根，依赖装在根 node_modu
         ├── store/              # SQLite 持久层，只有这一层写 SQL
         │   ├── db.go           # 打开数据库 + 建表迁移
         │   ├── project.go      # Project 模型与增删改查
-        │   ├── resource.go     # Resource 模型 + 扩展名白名单 + 资源目录约定
+        │   ├── asset.go        # Asset 模型 + 扩展名白名单 + 素材目录约定 + 旧资源迁移（含文件搬运）
         │   ├── shot.go         # Shot / Take 模型 + 排序 / 主版本约束
         │   ├── llm.go          # LlmConfig 模型（全局配置，单条生效）
         │   ├── comfy.go        # ComfyUI 启动配置（单行表，存 Windows 路径）
@@ -133,11 +135,13 @@ AIVideoJ/                   # ← npm/pnpm 项目根，依赖装在根 node_modu
 
 SQLite 文件默认在 `data/aivideoj.db`（可用 `AIVIDEOJ_DB` 覆盖）。`pnpm dev` 会把路径固定在项目根的 `data/` 下，不会跟着 cwd 漂。
 
-资源文件存在 `data/resources/<projectId>/`（可用 `AIVIDEOJ_RESOURCES` 覆盖），默认跟着数据库文件所在目录走。库里只存元数据，不塞 BLOB —— 视频放在 SQLite 里会让备份和迁移都变成灾难，而且没法支持 Range 拖动进度条。磁盘文件名是 `时间戳-随机后缀.扩展名`，用户原名只作为展示名存库，避免同名覆盖和路径特殊字符问题。
+素材文件存在 `data/assets/`（可用 `AIVIDEOJ_ASSETS` 覆盖），默认跟着数据库文件所在目录走，扁平一层。库里只存元数据 + 出处的 `source` + 生成参数的 `meta`（JSON），不塞 BLOB —— 视频放在 SQLite 里会让备份和迁移都变成灾难，而且没法支持 Range 拖动进度条。磁盘文件名是 `时间戳-随机后缀.扩展名`，用户原名只作为展示名存库，避免同名覆盖和路径特殊字符问题。
+
+项目与素材是多对多的 `project_assets` 引用表：删项目只清引用、不删素材；删素材会连带清掉所有项目里的引用和指向它的分镜候选。旧版把文件放在 `data/resources/<projectId>/`，启动时一次性搬进 `data/assets/` 并把 `resources` 表重建成 `assets`（ID 不变，分镜候选与提示词镜像照样指得对）；`AIVIDEOJ_RESOURCES` 现在只作为旧目录的迁移来源。
 
 胶片条缓存落在 `data/cache/filmstrip/`，跟着 `data/` 一起被忽略，删掉只会让时间轴下次重新抽帧。
 
-`data/` 已进 `.gitignore`。删掉它等于清空所有项目与资源，重启会自动重建空库。
+`data/` 已进 `.gitignore`。删掉它等于清空所有项目与素材，重启会自动重建空库。
 
 ## 主题
 
@@ -171,7 +175,7 @@ SQLite 文件默认在 `data/aivideoj.db`（可用 `AIVIDEOJ_DB` 覆盖）。`pn
 
 - 顶栏面包屑只留「项目名 / 当前页」，项目名截到 40vw；品牌文字在小屏收起，只留方块 logo。
 - 项目内导航（概览 / 资源 / 分镜 / 工作流 / 合成导出）变成横向滑动的条；**待实现的子模块在窄屏直接不显示**，点了只有占位页，白占宽度。
-- 资源页、分镜页的标题区与操作按钮分两行，按钮等宽铺满。
+- 素材页、项目资源页、分镜页的标题区与操作按钮分两行，按钮等宽铺满。
 - 分镜卡片在窄屏底部多出「上移 / 下移」——HTML5 拖拽排序在触摸屏上不可用，手机只能靠这两个按钮调顺序。
 - 弹窗窄屏贴到 4~6vh 顶部、高度用 `dvh`，键盘弹起时不会把内容顶出屏幕。
 - 视频编辑器窄屏改纵向滚动：视频 34vh + 控制条 + 时间轴 + 操作面板依次排列。
@@ -322,20 +326,25 @@ AIVIDEOJ_PASSCODE='你的口令' pnpm dev:server    # 或 AIVIDEOJ_PASSCODE=... 
 | PATCH | `/api/projects/{id}/shots/{sid}` | 局部更新分镜，未传的字段不改 |
 | DELETE | `/api/projects/{id}/shots/{sid}` | 删除分镜及其候选记录，返回 204 |
 | POST | `/api/projects/{id}/shots/reorder` | 排序，body `{ "ids": [3,1,2] }`（必须与当前集合完全一致） |
-| POST | `/api/projects/{id}/shots/{sid}/takes` | 挂候选，body `{ resourceId, seed?, note? }`；第一条自动成为主版本 |
-| DELETE | `/api/projects/{id}/shots/{sid}/takes/{tid}` | 移除候选（不动资源文件） |
+| POST | `/api/projects/{id}/shots/{sid}/takes` | 挂候选，body `{ resourceId, seed?, note? }`；`resourceId` 是素材 ID 且必须已引用进本项目；第一条自动成为主版本 |
+| DELETE | `/api/projects/{id}/shots/{sid}/takes/{tid}` | 移除候选（不动素材文件） |
 | POST | `/api/projects/{id}/shots/{sid}/takes/{tid}/primary` | 切换主版本 |
-| GET | `/api/projects/{id}/resources` | 资源列表，返回 `{ items: [...] }` |
-| POST | `/api/projects/{id}/resources` | multipart 上传，字段名随意，可一次多文件；返回 `{ items, errors }` |
-| POST | `/api/projects/{id}/resources/text` | 直接写入一段文本，body `{ "name": "...", "content": "..." }` |
-| GET | `/api/projects/{id}/resources/{rid}/file` | 取文件本体，支持 Range；`?download=1` 转附件下载 |
-| DELETE | `/api/projects/{id}/resources/{rid}` | 删除资源（记录 + 磁盘文件），返回 204 |
+| GET | `/api/assets?kind=&q=&limit=` | 素材库列表（全局），`kind` 可选 `video/image/audio/text`，`q` 搜名称与提示词 |
+| POST | `/api/assets` | multipart 上传进素材库，可一次多文件；返回 `{ items, errors }` |
+| POST | `/api/assets/text` | 直接写入一段文本素材，body `{ "name": "...", "content": "..." }` |
+| POST | `/api/assets/from-comfy` | 把出图产物另存进素材库，body `{ "imageIds": [1,2] }`；提示词 / 种子 / 尺寸 / 耗时整份写进 `meta` |
+| GET | `/api/assets/{aid}/file` | 取文件本体，支持 Range；`?download=1` 转附件下载 |
+| DELETE | `/api/assets/{aid}` | 真删素材（记录 + 磁盘文件 + 各项目引用 + 分镜候选），返回 204 |
+| GET | `/api/projects/{id}/resources` | 本项目引用到的素材，返回 `{ items: [...] }` |
+| POST | `/api/projects/{id}/resources` | 建引用，body `{ "assetIds": [3,5] }`；返回项目当前完整列表 |
+| GET | `/api/projects/{id}/resources/{rid}/file` | 兼容老地址，等同于 `/api/assets/{rid}/file` |
+| DELETE | `/api/projects/{id}/resources/{rid}` | 只解除引用（素材本体留在素材库），返回 204 |
 | GET | `/api/projects/{id}/resources/{rid}/media` | 视频元数据 `{duration,width,height,fps,videoCodec,audioCodec,hasAudio,rotation}` |
 | GET | `/api/projects/{id}/resources/{rid}/filmstrip?frames=24&width=160` | 时间轴胶片条（横排雪碧图 JPEG，带 `X-Frame-Count`，磁盘缓存） |
 | POST | `/api/projects/{id}/resources/{rid}/clip` | 截取片段，body `{start,end,name?}` → `202 {job}` |
 | POST | `/api/projects/{id}/resources/{rid}/frame` | 抽单帧，body `{time,name?}` → `202 {job}` |
 | POST | `/api/projects/{id}/resources/{rid}/audio` | 提取音频，body `{start,end,name?}` → `202 {job}` |
-| GET | `/api/jobs/{jid}` | 编辑任务状态 `{status,progress,error,resource}` |
+| GET | `/api/jobs/{jid}` | 编辑任务状态 `{status,progress,error,asset}`；`asset` 是产物素材，已自动引用进当前项目 |
 | GET | `/api/llm/configs` | 大模型接入配置列表，`{ items: [...] }`，生效的排最前 |
 | POST | `/api/llm/configs` | 新增配置，body `{ name, provider, baseUrl, apiKey, model, temperature, maxTokens }`；第一条自动生效 |
 | PATCH | `/api/llm/configs/{lid}` | 局部更新；`apiKey` 为空表示不改，`clearKey: true` 才清空 |
@@ -370,18 +379,18 @@ curl -X POST http://127.0.0.1:8080/api/projects \
 - `shotType` 取 `I2VA / T2VA / Ref2VA`，非法值回落 `T2VA`：I2VA 要挂首帧参考图、T2VA 不需要额外素材、Ref2VA 用参考图锁人物与场景。它只决定生成走哪套模板，不承载画面描述。
 - 候选（Take）字段：`id / shotId / resourceId / resourceName / url / size / seed / note / isPrimary / durationSec / createdAt`。
 - 一个分镜同时只能有一个主版本，由 `takes(shot_id) WHERE is_primary = 1` 的部分唯一索引在库层兜住，不靠应用层自觉。
-- 候选指向资源 ID；资源被删除时候选随外键级联消失，后端会自动给失去主版本的分镜补一条最新的。
-- 这一版候选只能从已有视频资源里挑（例如编辑器截出来的片段）。ComfyUI 生成链路要等工作流模板模块，表里预留了 `seed`。
+- 候选指向素材 ID；素材被删除、或被从项目里移出引用时候选一起消失，后端会自动给失去主版本的分镜补一条最新的。
+- 这一版候选只能从项目已引用的视频素材里挑（例如编辑器截出来的片段）。ComfyUI 生成链路要等工作流模板模块，表里预留了 `seed`。
 - 提示词分 `promptEn`（直接喂模型的英文原文）与 `promptZh`（只给界面读的中文翻译），两者都有就写、都没有就留空。
-- `promptResourceId` 指向一份 `kind=text` 的资源：分镜保存提示词时，后端把中英两份一起写成 `提示词-SH01 <分镜名>.md` 落到 `data/resources/<pid>/`。这份文件**只有一个写入方**（`ShotStore.syncPromptResource`），内容随分镜改名、翻译、改词一起更新；资源页里删了它，下次保存会自动重建，删分镜则连资源一起清掉。
+- `promptResourceId` 指向一份 `kind=text` 的素材：分镜保存提示词时，后端把中英两份一起写成 `提示词-SH01 <分镜名>.md` 进素材库，并自动引用进该项目。这份文件**只有一个写入方**（`ShotStore.syncPromptResource`），内容随分镜改名、翻译、改词一起更新；在项目里移出它，下次保存会自动重建，删分镜则连素材一起清掉。
 
-资源字段：`id / projectId / name / kind / ext / mime / size / url / createdAt`，`kind` 为 `video | image | audio | text`。
+素材字段：`id / name / kind / ext / mime / size / url / source / meta / refCount / createdAt`，`kind` 为 `video | image | audio | text`，`source` 为 `upload | text | comfy | edit | prompt`，`meta` 是来源相关的 JSON（ComfyUI：`prompt / negativePrompt / seed / width / height / aspectRatio / megapixels / enhancePrompt / elapsedMs / promptId / workflow`；剪辑：`operation / fromAssetId / start / end / time`）。
 
 - 类型由**扩展名**判定，不看请求头的 Content-Type。白名单：视频 `mp4 m4v mov webm mkv avi`，图片 `jpg jpeg png webp gif bmp avif`，音频 `mp3 wav m4a aac flac ogg opus`，文本 `txt md json srt vtt csv log yaml yml`。不支持的格式整批拒收并在 `errors` 里逐条说明，不影响同批其它文件。
 - 不收 `svg`：文件是按 `Content-Type` 内联返回的，SVG 能在本站源下执行脚本，等于给上传方开了个 XSS 口子。
 - 上限：单文件 2 GiB，单次请求合计 4 GiB，手写文本 1 MiB。
 - 上传是流式的（`MultipartReader` 直接拷到磁盘），不把整个视频读进内存。
-- 删项目会级联删资源记录，并物理清掉 `data/resources/<id>/` 整个目录。
+- 删项目只级联删 `project_assets` 引用和分镜，素材本体留在素材库；删素材才会删磁盘文件。
 
 ### 本地 ComfyUI
 
@@ -406,18 +415,19 @@ curl -X POST http://127.0.0.1:8080/api/projects \
 已落地：
 
 1. **首页项目模块** —— SQLite 存储 + 列表 / 新建 / 编辑 / 删除 / 排序；
-2. **项目内「资源」子模块** —— 视频 / 图片 / 音频 / 文本上传落盘，按类型筛选、在线预览（视频可拖进度条、图片按原比例看大图）、下载、删除；路由 `#/p/<id>/resources`；
-3. **项目内「分镜」子模块** —— 分镜 CRUD、拖拽排序、候选版本管理（挂资源 / 切换主版本 / 移除候选）、计划时长与成片时长统计；路由 `#/p/<id>/shots`；
+2. **首页「素材」模块** —— 全局素材库：上传视频 / 图片 / 音频 / 文本、手写文本、按类型筛选、按名称或提示词搜索、在线预览（视频可拖进度条、图片按原比例看大图）、下载、删除；ComfyUI 出图可一键「保存到素材」并带上提示词 / 种子 / 参数；路由 `#/assets`；
+3. **项目内「资源」子模块** —— 只能从素材库引用（多选弹窗，已加入的置灰），按类型筛选、预览、下载；删除只解除引用，素材本体不动；路由 `#/p/<id>/resources`；
+4. **项目内「分镜」子模块** —— 分镜 CRUD、拖拽排序、候选版本管理（挂资源 / 切换主版本 / 移除候选）、计划时长与成片时长统计；路由 `#/p/<id>/shots`；
    分镜详情是**独立页面**（`#/p/<id>/shots/<sid>`）而不是弹窗：顶部一条参数卡（类型 / 比例 / 计划时长 / 创建 / 提示词资源）；详情页不再挂候选（T2VA 本来就没有候选，其余类型的成片片段统一在「资源」里管）；类型为 `T2VA` 时下面是**两个 Tab**的提示词区 —— Tab1「英文原文」是可编辑的 textarea（直接喂模型的那一份，保留原始换行）；Tab2「中英对照」不用 textarea，而是 `components/BilingualPromptTable.vue` 画的逐句对照表：英文按句号切句一句一行，右边同一行就是这句的中文，中文单元格 `contenteditable(plaintext-only)` 可点进去直接改（回车不加行、粘贴落成纯文本、按原行号原位回写）。两侧共用**同一个滚动容器**，所以同步滚动是布局的副产品、零误差；句数与行数不一致时表头会打黄条告警（错位比缺译更难发现）。原文与译文都**自动保存**（停止输入 700ms 落库，页面显示保存状态），译文翻完立即入库；
-4. **视频编辑器** —— 资源卡片上的铅笔图标进入，PR 式时间轴（尺标 / 胶片条 / 播放头 / 可拖入出点 / 逐帧步进 / 范围循环），三条产出：截取片段、抽取单帧、提取音频；
-5. **设置分区** —— 首页左侧边栏里「项目 / 大模型 / ComfyUI / Agent SKILL / 通用配置」并列同级，路由 `#/settings/:section`：
+5. **视频编辑器** —— 资源页视频卡片上的铅笔图标进入，PR 式时间轴（尺标 / 胶片条 / 播放头 / 可拖入出点 / 逐帧步进 / 范围循环），三条产出：截取片段、抽取单帧、提取音频；
+6. **设置分区** —— 首页左侧边栏里「项目 / 素材 / 大模型 / ComfyUI / Agent SKILL / 通用配置」并列同级，路由 `#/settings/:section`：
    - **大模型**：配置多条 OpenAI 兼容接入（DeepSeek / 通义 / Kimi / 智谱 / OpenAI / Ollama / 自定义中转），支持连通性测试、切换生效配置、带着旧 key 编辑；
    - **ComfyUI**：两个子页签 —— 进程与监控（启停 / 内存显存）、文生图（Qwen-Image 2.1 Turbo 提示词出图 + 历史）；
    - **通用配置**：目前只有分区与规划条目，后端接口未接。
 
 编辑器的几个约定：
 
-- **产物一律是新资源，原片不动。** 编辑不可逆，用户要能回头看一眼原片；而且资源是不可变对象，分镜引用和工作流输入都指着它。
+- **产物一律是新素材，原片不动，并自动引用进当前项目。** 编辑不可逆，用户要能回头看一眼原片；而且素材是不可变对象，分镜引用和工作流输入都指着它。
 - **产物统一编码**：片段 `mp4(H.264/AAC)`、音频 `m4a(AAC)`、帧 `jpg`。不沿用源容器 —— mkv/avi 前端 `<video>` 放不了，剪完还得再转一次。
 - **重编码而非 `-c copy`**：copy 只能切在关键帧上，剪 3.2 秒可能给你 5 秒。代价是慢一点，换来的是帧级准确。
 - 截取和提音频共用同一组入出点，抽帧用播放头位置；时间码可以手输（`00:03.480`、`3.5`、`0:03` 都认）。

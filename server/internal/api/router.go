@@ -32,14 +32,23 @@ func (s *Server) routes(distDirs []string) *http.ServeMux {
 	mux.HandleFunc("PATCH /api/projects/{id}", s.updateProject)
 	mux.HandleFunc("DELETE /api/projects/{id}", s.deleteProject)
 
-	// 资源（项目内的视频 / 音频 / 文本）
-	mux.HandleFunc("GET /api/projects/{id}/resources", s.listResources)
-	mux.HandleFunc("POST /api/projects/{id}/resources", s.uploadResources)
-	mux.HandleFunc("POST /api/projects/{id}/resources/text", s.createTextResource)
-	mux.HandleFunc("GET /api/projects/{id}/resources/{rid}/file", s.serveResourceFile)
-	mux.HandleFunc("DELETE /api/projects/{id}/resources/{rid}", s.deleteResource)
+	// 素材库（全局）：视频 / 图片 / 音频 / 文本都在这里，不属于任何项目
+	mux.HandleFunc("GET /api/assets", s.listAssets)
+	mux.HandleFunc("POST /api/assets", s.uploadAssets)
+	mux.HandleFunc("POST /api/assets/text", s.createTextAsset)
+	mux.HandleFunc("POST /api/assets/from-comfy", s.importComfyAssets)
+	mux.HandleFunc("GET /api/assets/{aid}/file", s.serveAssetFile)
+	mux.HandleFunc("DELETE /api/assets/{aid}", s.deleteAsset)
 
-	// 视频编辑（时间轴）：元数据 / 胶片条 / 截取 / 抽帧 / 提音频，产物落成新资源
+	// 项目资源 = 对素材的引用：只能加引用 / 解除引用，不能上传
+	mux.HandleFunc("GET /api/projects/{id}/resources", s.listProjectResources)
+	mux.HandleFunc("POST /api/projects/{id}/resources", s.linkProjectResources)
+	mux.HandleFunc("DELETE /api/projects/{id}/resources/{rid}", s.unlinkProjectResource)
+	// 兼容老地址：候选和编辑器历史上按「项目 + 资源 ID」拼文件地址，ID 就是素材 ID
+	mux.HandleFunc("GET /api/projects/{id}/resources/{rid}/file", s.serveAssetFile)
+
+	// 视频编辑（时间轴）：元数据 / 胶片条 / 截取 / 抽帧 / 提音频
+	// 编辑对象是素材，产物会注册成新素材并自动引用进当前项目
 	mux.HandleFunc("GET /api/projects/{id}/resources/{rid}/media", s.resourceMedia)
 	mux.HandleFunc("GET /api/projects/{id}/resources/{rid}/filmstrip", s.resourceFilmstrip)
 	mux.HandleFunc("POST /api/projects/{id}/resources/{rid}/clip", s.clipResource)

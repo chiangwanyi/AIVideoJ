@@ -51,24 +51,60 @@ export interface UpdateProjectInput {
   defaultRatio?: Ratio
 }
 
-/** 资源：项目下的输入文件，落在 data/resources/<projectId>/ */
-export type ResourceKind = 'video' | 'image' | 'audio' | 'text'
+/**
+ * 素材：全局媒体库里的一个文件，不属于任何项目，落在 data/assets/。
+ * 项目通过「引用」使用它 —— 所以项目里删资源只是解除引用，素材本体还在库里。
+ */
+export type AssetKind = 'video' | 'image' | 'audio' | 'text'
 
-export interface Resource {
+/** 素材出处。界面按它标来源，也决定要不要展开「生成元信息」。 */
+export type AssetSource = 'upload' | 'text' | 'comfy' | 'edit' | 'prompt'
+
+/**
+ * 素材元信息。字段随来源变，不做强约束 —— 后端存的就是 JSON 原文，
+ * 这里只把已知的字段写出来，方便取值时有提示。
+ */
+export interface AssetMeta {
+  /** comfy：工作流名与实测参数；edit：剪辑动作与入出点 */
+  source?: string
+  workflow?: string
+  promptId?: string
+  prompt?: string
+  negativePrompt?: string
+  seed?: number
+  width?: number
+  height?: number
+  aspectRatio?: string
+  megapixels?: number
+  enhancePrompt?: boolean
+  elapsedMs?: number
+  operation?: string
+  fromAssetId?: number
+  fromName?: string
+  start?: number
+  end?: number
+  time?: number
+  [key: string]: unknown
+}
+
+export interface Asset {
   id: number
-  projectId: number
   name: string
-  kind: ResourceKind
+  kind: AssetKind
   ext: string
   mime: string
   size: number
   /** 后端拼好的取文件地址，支持 Range */
   url: string
+  source: AssetSource | string
+  meta: AssetMeta
+  /** 被多少个项目引用：删素材前用它提示影响面 */
+  refCount: number
   createdAt: string
 }
 
-export interface ResourceUploadResult {
-  items: Resource[]
+export interface AssetUploadResult {
+  items: Asset[]
   errors: string[]
 }
 
@@ -98,8 +134,8 @@ export interface EditJob {
   progress: number
   message: string
   error: string
-  /** 成功后生成的资源 */
-  resource?: Resource
+  /** 成功后生成的素材（已自动引用进当前项目） */
+  asset?: Asset
   createdAt: string
   finishedAt: string
 }

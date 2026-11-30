@@ -3,6 +3,7 @@ import { computed, onMounted, onUnmounted, ref } from 'vue'
 import ToastHost from './components/ToastHost.vue'
 import ProjectListView from './views/ProjectListView.vue'
 import ProjectView from './views/ProjectView.vue'
+import AssetLibraryView from './views/AssetLibraryView.vue'
 import SettingsView from './views/SettingsView.vue'
 import { isSettingsSection, readStoredSection, type SettingsSection } from './lib/nav'
 import { startComfyTaskWatch, stopComfyTaskWatch } from './lib/comfyTasks'
@@ -10,7 +11,8 @@ import { PROJECT_TABS, type ProjectTab } from './lib/types'
 
 /**
  * 极简 hash 路由：项目列表 + 项目内子模块，先不引 vue-router。
- * #/                   首页：左侧边栏（项目 / 大模型 / ComfyUI / Agent SKILL / 通用配置）
+ * #/                   首页：左侧边栏（项目 / 素材 / 大模型 / ComfyUI / Agent SKILL / 通用配置）
+ * #/assets             素材库（全局）
  * #/settings           设置页，落到上次停留的分区
  * #/settings/:section  设置页指定分区（llm / comfyui / skill / general）
  * #/p/:id            项目概览
@@ -26,6 +28,9 @@ const route = computed(() => {
   const seg = parts.value
   if (seg[0] === 'settings') {
     return { name: 'settings' as const, id: 0, tab: 'overview' as ProjectTab, shotId: 0 }
+  }
+  if (seg[0] === 'assets') {
+    return { name: 'assets' as const, id: 0, tab: 'overview' as ProjectTab, shotId: 0 }
   }
   if (seg[0] === 'p') {
     const id = Number(seg[1])
@@ -65,6 +70,7 @@ onUnmounted(() => {
 
 <template>
   <SettingsView v-if="route.name === 'settings'" :section="settingsSection" />
+  <AssetLibraryView v-else-if="route.name === 'assets'" />
   <ProjectView
     v-else-if="route.name === 'project'"
     :key="route.id"

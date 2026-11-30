@@ -54,7 +54,7 @@ function submit() {
         @keydown.esc="emit('close')"
       >
         <div class="flex items-center gap-2 border-b border-line px-4 py-3">
-          <h2 class="text-[13px] font-medium text-fg">新建文本资源</h2>
+          <h2 class="text-[13px] font-medium text-fg">新建文本素材</h2>
           <button
             type="button"
             class="ml-auto grid size-6 place-items-center rounded-md text-fg-subtle transition hover:bg-soft hover:text-fg"
@@ -91,7 +91,7 @@ function submit() {
             />
           </label>
 
-          <p class="text-[11px] text-fg-subtle">会存成 .txt，落在该项目的资源目录里，可被后续分镜引用。</p>
+          <p class="text-[11px] text-fg-subtle">会存成 .txt 进素材库，项目里按需引用它。</p>
 
           <p
             v-if="localError || error"

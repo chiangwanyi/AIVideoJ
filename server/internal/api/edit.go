@@ -3,6 +3,7 @@ package api
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"image"
@@ -49,7 +50,7 @@ const (
 
 // GET /api/projects/{id}/resources/{rid}/media
 func (s *Server) resourceMedia(w http.ResponseWriter, r *http.Request) {
-	_, info, ok := s.mediaContext(w, r)
+	_, _, info, ok := s.mediaContext(w, r)
 	if !ok {
 		return
 	}
@@ -61,7 +62,7 @@ func (s *Server) resourceMedia(w http.ResponseWriter, r *http.Request) {
 // GET /api/projects/{id}/resources/{rid}/filmstrip?frames=24&width=160
 // 一张横排雪碧图。时间轴上铺背景用 —— 没有画面的时间轴看不出剪到哪，等于瞎剪。
 func (s *Server) resourceFilmstrip(w http.ResponseWriter, r *http.Request) {
-	res, info, ok := s.mediaContext(w, r)
+	res, _, info, ok := s.mediaContext(w, r)
 	if !ok {
 		return
 	}
@@ -109,7 +110,7 @@ func (s *Server) resourceFilmstrip(w http.ResponseWriter, r *http.Request) {
 
 	args := []string{
 		"-hide_banner", "-nostdin", "-y",
-		"-i", s.resources.FilePath(res.ProjectID, res.Stored),
+		"-i", s.assets.Path(res.Stored),
 		"-vf", vf,
 		// -update 1：image2 输出单张静态图必须带它，否则 ffmpeg 报
 		// "filename does not contain an image sequence pattern" 并以 251 退出。
@@ -157,14 +158,14 @@ func writeFilmstrip(w http.ResponseWriter, data []byte, count int) {
 
 func (s *Server) filmstripDir() string {
 	// data/cache/filmstrip —— 放在资源根目录的兄弟位，跟着 data/ 一起被 gitignore。
-	return filepath.Join(filepath.Dir(s.resources.Root()), "cache", "filmstrip")
+	return filepath.Join(filepath.Dir(s.assets.Root()), "cache", "filmstrip")
 }
 
 /* ---------------- 出片：截取 / 抽帧 / 提音频 ---------------- */
 
 // POST /api/projects/{id}/resources/{rid}/clip  {start, end, name?}
 func (s *Server) clipResource(w http.ResponseWriter, r *http.Request) {
-	res, info, ok := s.mediaContext(w, r)
+	res, pid, info, ok := s.mediaContext(w, r)
 	if !ok {
 		return
 	}
@@ -192,11 +193,13 @@ func (s *Server) clipResource(w http.ResponseWriter, r *http.Request) {
 
 	name := editDisplayName(req.Name, res, "片段", start, end, ".mp4")
 	job, err := s.dispatchEdit(editSpec{
-		res:    res,
-		kind:   jobKindClip,
-		outExt: ".mp4",
-		name:   name,
-		expect: dur,
+		asset:     res,
+		projectID: pid,
+		kind:      jobKindClip,
+		outExt:    ".mp4",
+		name:      name,
+		expect:    dur,
+		meta:      editMeta("clip", res, map[string]any{"start": start, "end": end}),
 		build: func(src, out string) []string {
 			return []string{
 				"-hide_banner", "-nostdin", "-y",
@@ -220,7 +223,7 @@ func (s *Server) clipResource(w http.ResponseWriter, r *http.Request) {
 
 // POST /api/projects/{id}/resources/{rid}/frame  {time, name?}
 func (s *Server) frameResource(w http.ResponseWriter, r *http.Request) {
-	res, info, ok := s.mediaContext(w, r)
+	res, pid, info, ok := s.mediaContext(w, r)
 	if !ok {
 		return
 	}
@@ -244,11 +247,13 @@ func (s *Server) frameResource(w http.ResponseWriter, r *http.Request) {
 
 	name := editDisplayName(req.Name, res, "帧", t, -1, ".jpg")
 	job, err := s.dispatchEdit(editSpec{
-		res:    res,
-		kind:   jobKindFrame,
-		outExt: ".jpg",
-		name:   name,
-		expect: 0, // 单帧没有可比对的进度，前端直接用「处理中」
+		asset:     res,
+		projectID: pid,
+		kind:      jobKindFrame,
+		outExt:    ".jpg",
+		name:      name,
+		expect:    0, // 单帧没有可比对的进度，前端直接用「处理中」
+		meta:      editMeta("frame", res, map[string]any{"time": t}),
 		build: func(src, out string) []string {
 			return []string{
 				"-hide_banner", "-nostdin", "-y",
@@ -267,7 +272,7 @@ func (s *Server) frameResource(w http.ResponseWriter, r *http.Request) {
 
 // POST /api/projects/{id}/resources/{rid}/audio  {start, end, name?}
 func (s *Server) audioResource(w http.ResponseWriter, r *http.Request) {
-	res, info, ok := s.mediaContext(w, r)
+	res, pid, info, ok := s.mediaContext(w, r)
 	if !ok {
 		return
 	}
@@ -295,11 +300,13 @@ func (s *Server) audioResource(w http.ResponseWriter, r *http.Request) {
 
 	name := editDisplayName(req.Name, res, "音频", start, end, ".m4a")
 	job, err := s.dispatchEdit(editSpec{
-		res:    res,
-		kind:   jobKindAudio,
-		outExt: ".m4a",
-		name:   name,
-		expect: dur,
+		asset:     res,
+		projectID: pid,
+		kind:      jobKindAudio,
+		outExt:    ".m4a",
+		name:      name,
+		expect:    dur,
+		meta:      editMeta("audio", res, map[string]any{"start": start, "end": end}),
 		build: func(src, out string) []string {
 			return []string{
 				"-hide_banner", "-nostdin", "-y",
@@ -320,12 +327,23 @@ func (s *Server) audioResource(w http.ResponseWriter, r *http.Request) {
 /* ---------------- 任务调度 ---------------- */
 
 type editSpec struct {
-	res    store.Resource
-	kind   string
-	outExt string
-	name   string
-	expect float64 // 进度分母（秒）；0 表示无进度
-	build  func(src, out string) []string
+	asset     store.Asset
+	projectID int64 // 产物要自动引用进这个项目，否则用户在产品里看不到它
+	kind      string
+	outExt    string
+	name      string
+	expect    float64 // 进度分母（秒）；0 表示无进度
+	meta      map[string]any
+	build     func(src, out string) []string
+}
+
+// editMeta 产物元信息：记清从哪条素材、用什么参数剪出来的，回头能复现。
+func editMeta(kind string, src store.Asset, params map[string]any) map[string]any {
+	out := map[string]any{"source": "edit", "operation": kind, "fromAssetId": src.ID, "fromName": src.Name}
+	for k, v := range params {
+		out[k] = v
+	}
+	return out
 }
 
 // dispatchEdit 起一个后台任务并立刻返回 job。产物落盘后才写资源记录，
@@ -334,13 +352,13 @@ func (s *Server) dispatchEdit(spec editSpec) (Job, error) {
 	if err := media.CheckFFmpeg(); err != nil {
 		return Job{}, err
 	}
-	if _, err := s.resources.EnsureProjectDir(spec.res.ProjectID); err != nil {
+	if _, err := s.assets.EnsureDir(); err != nil {
 		return Job{}, err
 	}
 
-	src := s.resources.FilePath(spec.res.ProjectID, spec.res.Stored)
+	src := s.assets.Path(spec.asset.Stored)
 	stored := store.StoredName(spec.outExt)
-	out := s.resources.FilePath(spec.res.ProjectID, stored)
+	out := s.assets.Path(stored)
 
 	job := s.jobs.add(spec.kind, "排队中")
 
@@ -376,24 +394,32 @@ func (s *Server) dispatchEdit(spec editSpec) (Job, error) {
 	return job, nil
 }
 
-func (s *Server) registerEditedFile(spec editSpec, stored, full string) (store.Resource, error) {
+func (s *Server) registerEditedFile(spec editSpec, stored, full string) (store.Asset, error) {
 	st, err := os.Stat(full)
 	if err != nil {
-		return store.Resource{}, errors.New("产物文件没有生成")
+		return store.Asset{}, errors.New("产物文件没有生成")
 	}
 	if st.Size() == 0 {
-		return store.Resource{}, errors.New("产物是空文件，这个时间点可能没有可用的帧或音轨")
+		return store.Asset{}, errors.New("产物是空文件，这个时间点可能没有可用的帧或音轨")
 	}
 	kind, ok := store.KindOf(spec.outExt)
 	if !ok {
-		return store.Resource{}, fmt.Errorf("产物格式不在白名单里: %s", spec.outExt)
+		return store.Asset{}, fmt.Errorf("产物格式不在白名单里: %s", spec.outExt)
 	}
-	res, err := s.resources.Create(spec.res.ProjectID, spec.name, kind, spec.outExt,
-		store.MimeOf(spec.outExt, kind), stored, st.Size())
+	meta, _ := json.Marshal(spec.meta)
+	a, err := s.assets.Create(store.Asset{
+		Name: spec.name, Kind: kind, Ext: spec.outExt,
+		MIME: store.MimeOf(spec.outExt, kind), Size: st.Size(),
+		Source: store.SourceEdit, Meta: meta,
+	}, stored)
 	if err != nil {
-		return store.Resource{}, errors.New("产物已生成，但写入资源记录失败")
+		return store.Asset{}, errors.New("产物已生成，但写入素材记录失败")
 	}
-	return res, nil
+	if err := s.assets.Link(spec.projectID, []int64{a.ID}); err != nil {
+		logServerError("引用编辑产物", err)
+		return store.Asset{}, errors.New("产物已生成，但加入项目资源失败")
+	}
+	return a, nil
 }
 
 // GET /api/jobs/{jid}
@@ -409,43 +435,53 @@ func (s *Server) getJob(w http.ResponseWriter, r *http.Request) {
 /* ---------------- 辅助 ---------------- */
 
 // mediaContext 取资源 + 探测媒体信息。非视频资源直接 400，编辑器只对视频开放。
-func (s *Server) mediaContext(w http.ResponseWriter, r *http.Request) (store.Resource, media.MediaInfo, bool) {
-	res, ok := s.videoResource(w, r)
+func (s *Server) mediaContext(w http.ResponseWriter, r *http.Request) (store.Asset, int64, media.MediaInfo, bool) {
+	pid, a, ok := s.videoAsset(w, r)
 	if !ok {
-		return store.Resource{}, media.MediaInfo{}, false
+		return store.Asset{}, 0, media.MediaInfo{}, false
 	}
-	info, err := media.ProbeMedia(s.resources.FilePath(res.ProjectID, res.Stored))
+	info, err := media.ProbeMedia(s.assets.Path(a.Stored))
 	if err != nil {
 		if errors.Is(err, media.ErrNoFFmpeg) {
 			writeError(w, http.StatusServiceUnavailable, err.Error())
-			return res, media.MediaInfo{}, false
+			return a, pid, media.MediaInfo{}, false
 		}
 		logServerError("探测媒体信息", err)
 		writeError(w, http.StatusUnprocessableEntity, "读不出这个视频的信息，文件可能损坏或编码不支持")
-		return res, media.MediaInfo{}, false
+		return a, pid, media.MediaInfo{}, false
 	}
-	return res, info, true
+	return a, pid, info, true
 }
 
-func (s *Server) videoResource(w http.ResponseWriter, r *http.Request) (store.Resource, bool) {
+// videoAsset 取「项目引用到的视频素材」。编辑器只对项目资源里的视频开放，
+// 光在素材库里躺着的不算 —— 产物要引用进项目，得有项目上下文。
+func (s *Server) videoAsset(w http.ResponseWriter, r *http.Request) (int64, store.Asset, bool) {
 	pid, ok := pathID(w, r)
 	if !ok {
-		return store.Resource{}, false
+		return 0, store.Asset{}, false
 	}
 	rid, ok := pathInt(w, r, "rid", "资源 ID 不合法")
 	if !ok {
-		return store.Resource{}, false
+		return 0, store.Asset{}, false
 	}
-	res, err := s.resources.Get(pid, rid)
+	a, err := s.assets.Get(rid)
 	if err != nil {
-		handleResourceError(w, err)
-		return store.Resource{}, false
+		handleAssetError(w, err)
+		return 0, store.Asset{}, false
 	}
-	if res.Kind != store.KindVideo {
-		writeError(w, http.StatusBadRequest, "只有视频资源能进编辑器")
-		return store.Resource{}, false
+	if linked, err := s.assets.IsLinked(pid, a.ID); err != nil {
+		logServerError("查询素材引用", err)
+		writeError(w, http.StatusInternalServerError, "校验素材引用失败")
+		return 0, store.Asset{}, false
+	} else if !linked {
+		writeError(w, http.StatusBadRequest, "这条素材还没加入项目")
+		return 0, store.Asset{}, false
 	}
-	return res, true
+	if a.Kind != store.KindVideo {
+		writeError(w, http.StatusBadRequest, "只有视频素材能进编辑器")
+		return 0, store.Asset{}, false
+	}
+	return pid, a, true
 }
 
 func (s *Server) editError(w http.ResponseWriter, err error) {
@@ -481,7 +517,7 @@ func normalizeRange(start, end, duration float64) (float64, float64, error) {
 // editDisplayName 生成产物展示名：用户填了就用用户的（清洗掉路径与非法字符），
 // 没填就用「原片名 · 片段 00m03s-00m09s」。文件名里不能出现冒号，
 // 否则下载到 Windows 上会直接失败，所以时间码用 m/s 写法而不是 00:00:03。
-func editDisplayName(raw string, res store.Resource, tag string, start, end float64, ext string) string {
+func editDisplayName(raw string, res store.Asset, tag string, start, end float64, ext string) string {
 	if v := reqName(raw, ext); v != "" {
 		return v + ext
 	}
@@ -518,7 +554,7 @@ func reqName(raw, ext string) string {
 // Windows 不允许 \ / : * ? " < > |，而资源名直接进下载文件名，所以这里一并清掉。
 var unsafeNameChars = regexp.MustCompile(`[\\/:*?"<>|\x00-\x1f\x7f]`)
 
-func nameBase(res store.Resource) string {
+func nameBase(res store.Asset) string {
 	base := strings.TrimSpace(strings.TrimSuffix(res.Name, path.Ext(res.Name)))
 	if base == "" {
 		base = strings.TrimSpace(res.Name)

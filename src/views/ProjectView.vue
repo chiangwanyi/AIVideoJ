@@ -176,9 +176,12 @@ const PENDING_DESC: Record<string, string> = {
 
           <div class="mt-4 hidden border-t border-line pt-3 md:block">
             <p class="px-2 text-[10.5px] leading-relaxed text-fg-subtle">
-              资源目录
+              资源来自素材库
               <span class="mt-0.5 block whitespace-nowrap font-mono text-[10px] text-fg-subtle">
-                data/resources/{{ id }}
+                data/assets/
+              </span>
+              <span class="mt-1 block text-[10px] leading-relaxed text-fg-faint">
+                项目只存引用，删项目不动素材
               </span>
             </p>
           </div>
@@ -232,7 +235,7 @@ const PENDING_DESC: Record<string, string> = {
                 class="rounded-lg border border-line bg-canvas/60 px-3 py-2.5 transition hover:border-line-strong hover:bg-panel/60"
               >
                 <p class="text-[12px] text-fg">资源</p>
-                <p class="mt-0.5 text-[11px] text-fg-subtle">上传视频 / 图片 / 音频 / 文本，供工作流引用</p>
+                <p class="mt-0.5 text-[11px] text-fg-subtle">从素材库引用视频 / 图片 / 音频 / 文本，供工作流使用</p>
               </a>
               <div
                 v-for="item in NAV.filter((n) => n.pending)"

@@ -1,4 +1,7 @@
 import type {
+  Asset,
+  AssetKind,
+  AssetUploadResult,
   Capabilities,
   ComfyConfig,
   ComfyConfigResult,
@@ -19,8 +22,6 @@ import type {
   MediaInfo,
   Project,
   ProjectSort,
-  Resource,
-  ResourceUploadResult,
   Shot,
   CreateShotInput,
   UpdateShotInput,
@@ -102,22 +103,61 @@ export const api = {
     return request<void>(`/api/projects/${id}`, { method: 'DELETE' })
   },
 
-  /* ---------- 资源 ---------- */
+  /* ---------- 素材库（全局） ---------- */
 
-  async listResources(projectId: number): Promise<Resource[]> {
-    const data = await request<{ items: Resource[] }>(`/api/projects/${projectId}/resources`)
+  async listAssets(opts: { kind?: AssetKind | 'all'; q?: string; limit?: number } = {}): Promise<Asset[]> {
+    const q = new URLSearchParams()
+    if (opts.kind && opts.kind !== 'all') q.set('kind', opts.kind)
+    if (opts.q?.trim()) q.set('q', opts.q.trim())
+    if (opts.limit) q.set('limit', String(opts.limit))
+    const qs = q.toString()
+    const data = await request<{ items: Asset[] }>(`/api/assets${qs ? `?${qs}` : ''}`)
     return data.items ?? []
   },
 
-  createTextResource(projectId: number, name: string, content: string): Promise<Resource> {
-    return request<Resource>(`/api/projects/${projectId}/resources/text`, {
+  createTextAsset(name: string, content: string): Promise<Asset> {
+    return request<Asset>('/api/assets/text', {
       method: 'POST',
       body: JSON.stringify({ name, content }),
     })
   },
 
-  deleteResource(projectId: number, id: number): Promise<void> {
-    return request<void>(`/api/projects/${projectId}/resources/${id}`, { method: 'DELETE' })
+  deleteAsset(id: number): Promise<void> {
+    return request<void>(`/api/assets/${id}`, { method: 'DELETE' })
+  },
+
+  /** 把 ComfyUI 出图产物另存进素材库，元信息（提示词 / 种子 / 参数）整份带过来 */
+  async saveComfyToAssets(imageIds: number[]): Promise<{ items: Asset[]; errors: string[] }> {
+    const data = await request<{ items?: Asset[] | null; errors?: string[] | null }>(
+      '/api/assets/from-comfy',
+      {
+        method: 'POST',
+        body: JSON.stringify({ imageIds }),
+      },
+    )
+    // 全部成功时后端把空集合序列化成 null，这里兜平，调用方可以无脑 .length
+    return { items: data.items ?? [], errors: data.errors ?? [] }
+  },
+
+  /* ---------- 项目资源 = 对素材的引用 ---------- */
+
+  async listResources(projectId: number): Promise<Asset[]> {
+    const data = await request<{ items: Asset[] }>(`/api/projects/${projectId}/resources`)
+    return data.items ?? []
+  },
+
+  /** 从素材库挑几条加进项目；返回项目当前完整的资源列表 */
+  async linkResources(projectId: number, assetIds: number[]): Promise<Asset[]> {
+    const data = await request<{ items: Asset[] }>(`/api/projects/${projectId}/resources`, {
+      method: 'POST',
+      body: JSON.stringify({ assetIds }),
+    })
+    return data.items ?? []
+  },
+
+  /** 只解除引用，素材本体留在素材库 */
+  unlinkResource(projectId: number, assetId: number): Promise<void> {
+    return request<void>(`/api/projects/${projectId}/resources/${assetId}`, { method: 'DELETE' })
   },
 
   /* ---------- 视频编辑 ---------- */
@@ -366,25 +406,24 @@ export function filmstripURL(projectId: number, id: number, frames = 24, width =
   return `/api/projects/${projectId}/resources/${id}/filmstrip?frames=${frames}&width=${width}`
 }
 
-export function resourceFileURL(projectId: number, id: number, download = false): string {
-  return `/api/projects/${projectId}/resources/${id}/file${download ? '?download=1' : ''}`
+export function assetFileURL(id: number, download = false): string {
+  return `/api/assets/${id}/file${download ? '?download=1' : ''}`
 }
 
 /**
  * 上传走 XHR 而不是 fetch：fetch 没有上传进度事件，几百 MB 的视频传上去
  * 前端只能干等，用户会以为卡死了。
  */
-export function uploadResources(
-  projectId: number,
+export function uploadAssets(
   files: File[],
   onProgress?: (percent: number) => void,
-): Promise<ResourceUploadResult> {
+): Promise<AssetUploadResult> {
   return new Promise((resolve, reject) => {
     const form = new FormData()
     for (const f of files) form.append('files', f, f.name)
 
     const xhr = new XMLHttpRequest()
-    xhr.open('POST', `/api/projects/${projectId}/resources`)
+    xhr.open('POST', '/api/assets')
 
     xhr.upload.addEventListener('progress', (e) => {
       if (e.lengthComputable) onProgress?.(Math.round((e.loaded / e.total) * 100))
@@ -402,7 +441,7 @@ export function uploadResources(
       }
 
       if (xhr.status >= 200 && xhr.status < 300) {
-        const d = (data ?? {}) as { items?: Resource[]; errors?: string[] }
+        const d = (data ?? {}) as { items?: Asset[]; errors?: string[] }
         resolve({ items: d.items ?? [], errors: d.errors ?? [] })
         return
       }
