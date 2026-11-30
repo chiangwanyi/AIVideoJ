@@ -1,8 +1,13 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import ThemeToggle from './ThemeToggle.vue'
 import { WORKBENCH_NAV } from '../lib/nav'
+import { activeComfyJobs } from '../lib/comfyTasks'
 
 defineProps<{ active: string }>()
+
+/** 有出图任务在跑时，在「ComfyUI」旁边挂个计数，切换页面也不会以为任务丢了 */
+const comfyRunning = computed(() => activeComfyJobs().length)
 </script>
 
 <template>
@@ -60,7 +65,15 @@ defineProps<{ active: string }>()
         </svg>
         <span class="whitespace-nowrap">{{ item.label }}</span>
         <span
-          v-if="item.pending"
+          v-if="item.key === 'comfyui' && comfyRunning"
+          class="ml-auto flex shrink-0 items-center gap-1 rounded bg-violet-500/15 px-1.5 py-px text-[10px] text-brand"
+          :title="`${comfyRunning} 个出图任务在跑`"
+        >
+          <span class="size-1.5 animate-pulse rounded-full bg-violet-500" />
+          {{ comfyRunning }}
+        </span>
+        <span
+          v-else-if="item.pending"
           class="ml-auto hidden rounded bg-soft-strong px-1 py-px text-[9.5px] font-normal text-fg-subtle md:inline"
         >
           待接入

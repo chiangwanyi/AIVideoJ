@@ -425,13 +425,26 @@ export interface ComfyImage {
   createdAt: string
 }
 
-export type ComfyT2IState = 'queued' | 'running' | 'done' | 'failed' | 'unknown'
+export type ComfyT2IState = 'queued' | 'running' | 'done' | 'failed'
 
-export interface ComfyT2IStatus {
-  state: ComfyT2IState
+/**
+ * 一次文生图任务。状态由后端 watcher 推进，前端只读 ——
+ * 所以切页、刷新浏览器都不会丢任务，回来还能接着看进度和结果。
+ */
+export interface ComfyJob {
+  promptId: string
+  status: ComfyT2IState
+  prompt: string
+  negativePrompt: string
+  seed: number
+  aspectRatio: string
+  megapixels: number
+  enhancePrompt: boolean
   /** queued 时前面还有几个任务 */
-  position?: number
+  position: number
   elapsedMs: number
-  error?: string
+  error: string
+  createdAt: string
+  updatedAt: string
   images: ComfyImage[]
 }

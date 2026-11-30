@@ -194,6 +194,26 @@ func migrate(db *sql.DB) error {
 		)`,
 		`CREATE INDEX IF NOT EXISTS idx_comfy_images_created ON comfy_images(id DESC)`,
 		`CREATE INDEX IF NOT EXISTS idx_comfy_images_prompt ON comfy_images(prompt_id)`,
+		// 出图任务表：任务状态必须能被后端自己推进，不能依赖前端轮询 ——
+		// 用户切页 / 刷新页面时前端不再轮询，但任务还在跑，回来必须看得到进度和结果。
+		// 图片通过 prompt_id 关联 comfy_images，不强加外键（任务清理不该连带删图）。
+		`CREATE TABLE IF NOT EXISTS comfy_jobs (
+			prompt_id       TEXT PRIMARY KEY,
+			status          TEXT    NOT NULL DEFAULT 'queued',
+			prompt          TEXT    NOT NULL DEFAULT '',
+			negative_prompt TEXT    NOT NULL DEFAULT '',
+			seed            INTEGER NOT NULL DEFAULT 0,
+			aspect_ratio    TEXT    NOT NULL DEFAULT '',
+			megapixels      REAL    NOT NULL DEFAULT 1,
+			enhance_prompt  INTEGER NOT NULL DEFAULT 0,
+			position        INTEGER NOT NULL DEFAULT 0,
+			elapsed_ms      INTEGER NOT NULL DEFAULT 0,
+			error           TEXT    NOT NULL DEFAULT '',
+			created_at      TEXT    NOT NULL,
+			updated_at      TEXT    NOT NULL
+		)`,
+		`CREATE INDEX IF NOT EXISTS idx_comfy_jobs_created ON comfy_jobs(created_at DESC)`,
+		`CREATE INDEX IF NOT EXISTS idx_comfy_jobs_status ON comfy_jobs(status)`,
 	}
 	for _, s := range stmts {
 		if _, err := db.Exec(s); err != nil {

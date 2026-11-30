@@ -92,6 +92,7 @@ func (s *Server) routes(distDirs []string) *http.ServeMux {
 	// 文生图（Qwen-Image 2.1 Turbo）：提交工作流 / 轮询 / 历史图
 	mux.HandleFunc("GET /api/comfy/t2i/meta", s.comfyT2IMeta)
 	mux.HandleFunc("POST /api/comfy/t2i", s.comfyT2IGenerate)
+	mux.HandleFunc("GET /api/comfy/t2i/jobs", s.comfyT2IJobs)
 	mux.HandleFunc("GET /api/comfy/t2i/{pid}", s.comfyT2IStatus)
 	mux.HandleFunc("GET /api/comfy/images", s.comfyImages)
 	mux.HandleFunc("GET /api/comfy/images/{id}/file", s.comfyImageFile)

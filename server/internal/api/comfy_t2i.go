@@ -76,12 +76,12 @@ func (s *Server) comfyT2IGenerate(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 	defer cancel()
 
-	promptID, err := s.comfyT2I.Submit(ctx, cfg.Port, in)
+	job, err := s.comfyT2I.Submit(ctx, cfg.Port, in)
 	if err != nil {
 		writeError(w, http.StatusBadGateway, err.Error())
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"promptId": promptID, "seed": in.Seed})
+	writeJSON(w, http.StatusOK, job)
 }
 
 // GET /api/comfy/t2i/{pid} —— 轮询状态；完成时返回落盘后的图片记录
@@ -91,26 +91,39 @@ func (s *Server) comfyT2IStatus(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "缺少 promptId")
 		return
 	}
-	cfg, err := s.loadComfy()
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
-		return
-	}
 	if s.comfyT2I == nil {
 		writeError(w, http.StatusServiceUnavailable, "出图服务未初始化")
 		return
 	}
 
-	// 完成时要顺手把图下载回本地，给足时间
-	ctx, cancel := context.WithTimeout(r.Context(), 60*time.Second)
-	defer cancel()
-
-	st, err := s.comfyT2I.Status(ctx, cfg.Port, pid)
+	// 只读数据库：进度由后端的 watcher 推进，这里不等 ComfyUI
+	job, err := s.comfyT2I.Status(pid)
 	if err != nil {
-		writeError(w, http.StatusBadGateway, err.Error())
+		writeError(w, http.StatusNotFound, err.Error())
 		return
 	}
-	writeJSON(w, http.StatusOK, st)
+	writeJSON(w, http.StatusOK, job)
+}
+
+// GET /api/comfy/t2i/jobs?limit=30 —— 最近任务（含运行中的）
+func (s *Server) comfyT2IJobs(w http.ResponseWriter, r *http.Request) {
+	if s.comfyT2I == nil {
+		writeJSON(w, http.StatusOK, map[string]any{"items": []any{}})
+		return
+	}
+	limit := 30
+	if v := r.URL.Query().Get("limit"); v != "" {
+		if n, err := strconv.Atoi(v); err == nil {
+			limit = n
+		}
+	}
+	items, err := s.comfyT2I.ListJobs(limit)
+	if err != nil {
+		logServerError("读取出图任务", err)
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": items})
 }
 
 // GET /api/comfy/images?limit=40 —— 历史出图
@@ -125,7 +138,7 @@ func (s *Server) comfyImages(w http.ResponseWriter, r *http.Request) {
 			limit = n
 		}
 	}
-	items, err := s.comfyT2I.List(limit)
+	items, err := s.comfyT2I.ListImages(limit)
 	if err != nil {
 		logServerError("读取出图记录", err)
 		writeError(w, http.StatusInternalServerError, err.Error())
@@ -145,7 +158,7 @@ func (s *Server) comfyImageFile(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "图片 id 不合法")
 		return
 	}
-	img, err := s.comfyT2I.Store().Get(id)
+	img, err := s.comfyT2I.ImageStore().Get(id)
 	if err != nil {
 		writeError(w, http.StatusNotFound, err.Error())
 		return

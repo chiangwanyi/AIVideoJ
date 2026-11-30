@@ -61,6 +61,7 @@ AIVideoJ/                   # ← npm/pnpm 项目根，依赖装在根 node_modu
 │   │   ├── theme.ts             # 主题状态（data-theme + localStorage 持久化）
 │   │   ├── llm.ts               # 大模型服务商预设（地址 / 默认模型 / 是否需要 key）
 │   │   ├── nav.ts               # 工作台导航与设置分区定义（侧边栏与路由共用）
+│   │   ├── comfyTasks.ts        # 全站出图任务状态：轮询、完成提示、侧边栏角标
 │   │   └── format.ts            # 相对时间 / 时长 / 文件体积格式化
 │   ├── main.ts
 │   └── style.css           # Tailwind 入口 + 主题语义色板
@@ -105,7 +106,8 @@ AIVideoJ/                   # ← npm/pnpm 项目根，依赖装在根 node_modu
         │   ├── shot.go         # Shot / Take 模型 + 排序 / 主版本约束
         │   ├── llm.go          # LlmConfig 模型（全局配置，单条生效）
         │   ├── comfy.go        # ComfyUI 启动配置（单行表，存 Windows 路径）
-        │   └── comfy_image.go  # 文生图产物记录（图本体落 data/comfy/）
+        │   ├── comfy_image.go  # 文生图产物记录（图本体落 data/comfy/）
+        │   └── comfy_job.go    # 文生图任务（状态持久化，后端自己推进）
         ├── media/              # ffprobe 元数据探测 + ffmpeg 调用（进度解析、错误提取）
         │   └── media.go
         ├── hostwin/            # WSL → Windows 桥接：找系统工具、路径翻译、进程启停、内存/显存
@@ -115,7 +117,7 @@ AIVideoJ/                   # ← npm/pnpm 项目根，依赖装在根 node_modu
         ├── comfy/              # ComfyUI HTTP 客户端 + 文生图工作流
         │   ├── client.go       # 地址探测（127.0.0.1 → 默认网关）/ prompt / queue / history / view
         │   ├── workflow.go     # 工作流模板 + 参数替换（提示词 / 负向 / 种子 / 画幅 / 优化开关）
-        │   ├── service.go      # 提交 → 轮询 → 把图取回落盘
+        │   ├── service.go      # 提交 → 后台 watcher 盯进度 → 把图取回落盘（进程重启自动续跑）
         │   └── workflows/
         │       └── qwen_t2i.json # Qwen-Image 2.1 Turbo 文生图工作流（API 格式，go:embed）
         ├── skill/              # 扫描 skills/、解析 SKILL.md frontmatter（无第三方依赖）
@@ -224,7 +226,9 @@ SQLite 文件默认在 `data/aivideoj.db`（可用 `AIVIDEOJ_DB` 覆盖）。`pn
 - **工作流用导出后的 API 格式**（`server/internal/comfy/workflows/qwen_t2i.json`，`go:embed` 进二进制），不是 ComfyUI 界面里那份 UI 格式。导出时删掉了 Note / Label / rgthree Seed / easy showAnything 这些纯 UI 节点，提示词直连 `TextEncodeQwenImage21`。
 - **只按节点 id 改参数**：`500` 提示词、`493` 负向、`484` 种子、`498` 画幅+像素、`486` 提示词优化开关。改模板必须同步 `workflow.go` 里的常量。
 - **地址探测**：先试 `127.0.0.1:<端口>`，再试默认网关（WSL2 NAT 下的 Windows 宿主），成功缓存 30s。要指到别的机器用 `AIVIDEOJ_COMFY_URL=http://host:8188` 覆盖。
-- **提交 → 轮询**：`POST /api/comfy/t2i` 拿 `promptId`，前端 2s 轮一次 `/api/comfy/t2i/{pid}`，排队时报前面还有几个；完成时后端把图从 `/view` 取回落到 `<数据目录>/comfy/` 并写 `comfy_images` 表 —— 不依赖 ComfyUI 的 `/history`（它只在内存里，重启就没了）。
+- **任务是后端的，不是页面的**：`POST /api/comfy/t2i` 提交后立刻在 `comfy_jobs` 落一行，并起一个 watcher 每 2s 问 ComfyUI，把 `queued / running / position / elapsed` 写回数据库；完成时把图从 `/view` 取回落 `<数据目录>/comfy/`、写 `comfy_images`，状态标 `done`。前端只读 `GET /api/comfy/t2i/jobs`，**切页、刷新浏览器、后端重启都不影响任务推进**（启动时 `ResumeComfy()` 会把没跑完的任务重新挂上 watcher；ComfyUI 若已重启、历史里查不到，几次之后判失败并写明原因）。
+- **全站一个轮询**：轮询挂在 `App.vue`（`src/lib/comfyTasks.ts`），有任务时 2.5s、空闲 8s；侧边栏「ComfyUI」旁边显示在跑的任务数，完成/失败会弹带「去看看」的提示。文生图页签本身不再持有任何任务状态。
+- 不依赖 ComfyUI 的 `/history` 做长期存储（它只在内存里，重启就没了）。
 - **画幅下拉来自节点定义**（`/object_info`），ComfyUI 加了新比例这里自动多一项；连不上时用内置兜底列表。
 - **提示词优化**走 ComfyUI 里的本地 Qwen3.5 改写（`ComfySwitchNode` 的 `switch`），关掉就严格按原文出图。开着单张约 35–60s，关掉 10–40s（本机实测）。
 
@@ -392,7 +396,8 @@ curl -X POST http://127.0.0.1:8080/api/projects \
 | POST | `/api/comfy/restart` | 先停后起；没在跑时等同启动 |
 | GET | `/api/comfy/t2i/meta` | `reachable / url / reason` + 画幅选项（取自 `/object_info`）+ 默认参数 |
 | POST | `/api/comfy/t2i` | 提交工作流，返回 `{promptId, seed}`；提示词为空或参数越界返回 400 |
-| GET | `/api/comfy/t2i/{pid}` | `state`（queued/running/done/failed/unknown）+ `position` + `elapsedMs` + 已落盘的 `images` |
+| GET | `/api/comfy/t2i/jobs` | 最近任务（含运行中），每条带 `status / position / elapsedMs / error / images` |
+| GET | `/api/comfy/t2i/{pid}` | 单个任务；只读数据库，不等 ComfyUI |
 | GET | `/api/comfy/images` | 历史出图记录（默认 40 条，上限 200） |
 | GET | `/api/comfy/images/{id}/file` | 图片本体（immutable 长缓存，支持 Range） |
 

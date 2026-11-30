@@ -5,6 +5,7 @@ import ProjectListView from './views/ProjectListView.vue'
 import ProjectView from './views/ProjectView.vue'
 import SettingsView from './views/SettingsView.vue'
 import { isSettingsSection, readStoredSection, type SettingsSection } from './lib/nav'
+import { startComfyTaskWatch, stopComfyTaskWatch } from './lib/comfyTasks'
 import { PROJECT_TABS, type ProjectTab } from './lib/types'
 
 /**
@@ -53,8 +54,13 @@ function sync() {
 onMounted(() => {
   sync()
   window.addEventListener('hashchange', sync)
+  // 出图任务的轮询挂在全站：切到别的页面也照样知道任务跑完没有
+  startComfyTaskWatch()
 })
-onUnmounted(() => window.removeEventListener('hashchange', sync))
+onUnmounted(() => {
+  window.removeEventListener('hashchange', sync)
+  stopComfyTaskWatch()
+})
 </script>
 
 <template>

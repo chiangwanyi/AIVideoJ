@@ -1,20 +1,20 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { api } from '../lib/api'
+import { comfyTasks, refreshComfyTasks } from '../lib/comfyTasks'
 import { formatRelative } from '../lib/format'
 import { toast } from '../lib/toast'
-import type { ComfyImage, ComfyT2IMeta, ComfyT2IState } from '../lib/types'
+import type { ComfyJob, ComfyT2IMeta } from '../lib/types'
 
 /**
  * ComfyUI → 文生图（Qwen-Image 2.1 Turbo 8 步）。
  *
- * 工作流里最贵的部分（UNET / CLIP / VAE）由 ComfyUI 常驻，这里只负责：
- * 传提示词和参数 → 排队 → 轮询排队位置 → 把成品和本地产出记录展示出来。
+ * 任务不是这个组件的私有状态：提交后由后端 watcher 推进，前端只读全局任务列表。
+ * 所以切走页面、刷新浏览器再回来，正在跑的任务和刚出的图都还在。
  * 图最终落在后端的 data/comfy/，不依赖 ComfyUI 的 /history 还活着。
  */
 
 const meta = ref<ComfyT2IMeta | null>(null)
-const history = ref<ComfyImage[]>([])
 const loading = ref(true)
 const submitting = ref(false)
 
@@ -27,23 +27,18 @@ const form = reactive({
   enhancePrompt: true,
 })
 
-const activeId = ref(0)
-const job = reactive({
-  promptId: '',
-  state: 'unknown' as ComfyT2IState,
-  position: 0,
-  elapsedMs: 0,
-  error: '',
-})
-const result = ref<ComfyImage | null>(null)
+const selectedId = ref('')
 
-const running = computed(() => job.state === 'queued' || job.state === 'running')
 const aspects = computed(() => meta.value?.aspects ?? [])
-const current = computed<ComfyImage | null>(
-  () => result.value ?? history.value.find((h) => h.id === activeId.value) ?? history.value[0] ?? null,
+const jobs = computed(() => comfyTasks.jobs)
+const runningJob = computed(() => jobs.value.find((j) => j.status === 'queued' || j.status === 'running'))
+const current = computed<ComfyJob | null>(
+  () => jobs.value.find((j) => j.promptId === selectedId.value) ?? runningJob.value ?? jobs.value[0] ?? null,
 )
+const currentImage = computed(() => current.value?.images[0] ?? null)
+const running = computed(() => current.value?.status === 'queued' || current.value?.status === 'running')
 const canGenerate = computed(
-  () => !!meta.value?.reachable && !submitting.value && !running.value && form.prompt.trim().length > 0,
+  () => !!meta.value?.reachable && !submitting.value && form.prompt.trim().length > 0,
 )
 
 function randomSeed(): number {
@@ -53,6 +48,13 @@ function randomSeed(): number {
 function aspectLabel(v: string): string {
   const m = v.match(/^(\S+)\s*\((.+)\)$/)
   return m ? m[1] : v
+}
+
+function statusText(j: ComfyJob): string {
+  if (j.status === 'queued') return j.position ? `排队 ${j.position}` : '排队中'
+  if (j.status === 'running') return '生成中'
+  if (j.status === 'failed') return '失败'
+  return '完成'
 }
 
 async function loadMeta() {
@@ -71,21 +73,11 @@ async function loadMeta() {
   }
 }
 
-async function loadHistory() {
-  try {
-    const res = await api.listComfyImages(40)
-    history.value = res.items
-  } catch (e) {
-    toast(e instanceof Error ? e.message : String(e), 'error')
-  }
-}
-
 async function generate() {
   if (!canGenerate.value) return
   submitting.value = true
-  job.error = ''
   try {
-    const res = await api.comfyT2IGenerate({
+    const job = await api.comfyT2IGenerate({
       prompt: form.prompt.trim(),
       negativePrompt: form.negativePrompt.trim(),
       aspectRatio: form.aspectRatio,
@@ -93,75 +85,31 @@ async function generate() {
       seed: Number(form.seed) || 0,
       enhancePrompt: form.enhancePrompt,
     })
-    job.promptId = res.promptId
-    job.state = 'queued'
-    job.position = 0
-    job.elapsedMs = 0
-    result.value = null
-    startPolling()
+    selectedId.value = job.promptId
+    await refreshComfyTasks()
   } catch (e) {
-    job.state = 'failed'
-    job.error = e instanceof Error ? e.message : String(e)
+    toast(e instanceof Error ? e.message : String(e), 'error')
   } finally {
     submitting.value = false
   }
 }
 
-/* ---------- 轮询：任务只跑一次，拿到结果就停 ---------- */
-
-let timer: number | undefined
-
-function startPolling() {
-  stopPolling()
-  timer = window.setInterval(poll, 2000)
-  void poll()
+function retry(j: ComfyJob) {
+  reuse(j)
+  void generate()
 }
 
-function stopPolling() {
-  if (timer !== undefined) {
-    window.clearInterval(timer)
-    timer = undefined
-  }
+function pick(j: ComfyJob) {
+  selectedId.value = j.promptId
 }
 
-async function poll() {
-  if (!job.promptId) return
-  try {
-    const st = await api.comfyT2IStatus(job.promptId)
-    job.state = st.state
-    job.position = st.position ?? 0
-    job.elapsedMs = st.elapsedMs
-    job.error = st.error ?? ''
-    if (st.state === 'done') {
-      stopPolling()
-      result.value = st.images[0] ?? null
-      await loadHistory()
-      if (result.value) activeId.value = result.value.id
-      toast('出图完成', 'success')
-    } else if (st.state === 'failed' || st.state === 'unknown') {
-      stopPolling()
-      if (st.state === 'unknown' && !job.error) {
-        job.error = 'ComfyUI 里查不到这个任务了（多半是它被重启过）'
-      }
-    }
-  } catch (e) {
-    // 轮询失败不打断：后端重启/ComfyUI 忙碌都会连着失败几次
-    job.error = e instanceof Error ? e.message : String(e)
-  }
-}
-
-function pick(img: ComfyImage) {
-  activeId.value = img.id
-  result.value = null
-}
-
-function reuse(img: ComfyImage) {
-  form.prompt = img.prompt
-  form.negativePrompt = img.negativePrompt
-  form.aspectRatio = img.aspectRatio
-  form.megapixels = img.megapixels
-  form.seed = img.seed
-  form.enhancePrompt = img.enhancePrompt
+function reuse(j: ComfyJob) {
+  form.prompt = j.prompt
+  form.negativePrompt = j.negativePrompt
+  form.aspectRatio = j.aspectRatio
+  form.megapixels = j.megapixels
+  form.seed = j.seed
+  form.enhancePrompt = j.enhancePrompt
 }
 
 function reroll() {
@@ -175,11 +123,11 @@ function elapsedText(ms: number): string {
 
 onMounted(async () => {
   loading.value = true
-  await Promise.all([loadMeta(), loadHistory()])
+  await Promise.all([loadMeta(), refreshComfyTasks()])
+  // 回来先看还在跑的任务；没有就看最近一条
+  if (runningJob.value) selectedId.value = runningJob.value.promptId
   loading.value = false
 })
-
-onBeforeUnmount(stopPolling)
 </script>
 
 <template>
@@ -197,7 +145,7 @@ onBeforeUnmount(stopPolling)
       </p>
       <p class="mt-1.5 text-[11.5px] leading-relaxed text-fg-subtle">{{ meta.reason }}</p>
       <p class="mt-1.5 text-[11px] leading-relaxed text-fg-faint">
-        先去「进程」页启动 ComfyUI；模型和节点都齐了再回来生成。
+        先去「进程」页启动 ComfyUI；模型和节点都齐了再回来生成。已经在跑的任务不受影响。
       </p>
       <button
         type="button"
@@ -304,64 +252,90 @@ onBeforeUnmount(stopPolling)
           class="mt-3.5 h-[31px] w-full rounded-lg bg-violet-600 text-[12.5px] font-medium text-white transition hover:bg-violet-500 disabled:cursor-not-allowed disabled:bg-soft disabled:text-fg-subtle"
           @click="generate"
         >
-          {{ submitting ? '提交中…' : running ? '生成中…' : '生成' }}
+          {{ submitting ? '提交中…' : '生成' }}
         </button>
+        <p class="mt-2 text-[10.5px] leading-relaxed text-fg-faint">
+          任务提交后由后端接管，可以放心切走；侧边栏会显示还有几个在跑。
+        </p>
       </section>
 
-      <!-- 右：结果 -->
+      <!-- 右：当前任务 + 最近任务 -->
       <section class="min-w-0 rounded-xl border border-line bg-panel/40 p-4">
         <div class="flex items-baseline justify-between gap-3">
-          <p class="text-[12.5px] font-medium text-fg">输出</p>
+          <p class="flex items-center gap-1.5 text-[12.5px] font-medium text-fg">
+            输出
+            <span
+              v-if="current"
+              class="rounded px-1.5 py-px text-[10px] font-normal"
+              :class="{
+                'bg-violet-500/15 text-brand': running,
+                'bg-rose-500/15 text-danger': current.status === 'failed',
+                'bg-soft text-fg-subtle': current.status === 'done',
+              }"
+            >
+              {{ statusText(current) }}
+            </span>
+          </p>
           <p class="truncate text-[10.5px] text-fg-faint">
-            <template v-if="current">
-              {{ current.width }}×{{ current.height }} · seed
-              <span class="font-mono">{{ current.seed }}</span> · {{ formatRelative(current.createdAt) }}
+            <template v-if="currentImage">
+              {{ currentImage.width }}×{{ currentImage.height }} · seed
+              <span class="font-mono">{{ currentImage.seed }}</span> ·
+              {{ formatRelative(currentImage.createdAt) }}
             </template>
+            <template v-else-if="current">{{ formatRelative(current.createdAt) }}</template>
           </p>
         </div>
 
-        <!-- 运行中 -->
-        <div v-if="running" class="mt-3 rounded-xl border border-line bg-canvas/60 px-4 py-10 text-center">
+        <!-- 排队 / 运行中 -->
+        <div v-if="current && running" class="mt-3 rounded-xl border border-line bg-canvas/60 px-4 py-10 text-center">
           <p class="text-[12.5px] text-fg-body">
-            {{ job.state === 'queued' ? `排队中，前面还有 ${job.position} 个任务` : '正在生成…' }}
+            {{ current.status === 'queued' ? `排队中，前面还有 ${current.position} 个任务` : '正在生成…' }}
           </p>
-          <p class="mt-1 font-mono text-[11px] text-fg-subtle">{{ elapsedText(job.elapsedMs) }}</p>
-          <p class="mt-2 text-[10.5px] text-fg-faint">8 步 Turbo，单张通常 30–60 秒，首次加载模型更久</p>
+          <p class="mt-1 font-mono text-[11px] text-fg-subtle">{{ elapsedText(current.elapsedMs) }}</p>
+          <p class="mt-2 text-[10.5px] text-fg-faint">
+            可以放心切页，任务在后端继续跑，出图后会提示。
+          </p>
+          <p class="mx-auto mt-2 max-w-[520px] truncate text-[11px] text-fg-subtle">{{ current.prompt }}</p>
         </div>
 
+        <!-- 失败 -->
         <div
-          v-else-if="job.state === 'failed'"
+          v-else-if="current && current.status === 'failed'"
           class="mt-3 rounded-lg border border-rose-500/30 bg-rose-500/[0.07] px-3 py-2.5 text-[11.5px] leading-relaxed text-danger"
         >
-          {{ job.error || '生成失败' }}
+          {{ current.error || '生成失败' }}
+          <button
+            type="button"
+            class="ml-2 rounded border border-rose-500/40 px-1.5 py-px text-[11px] text-danger transition hover:border-rose-500/70"
+            @click="retry(current)"
+          >
+            用同样参数重试
+          </button>
         </div>
 
         <div v-else-if="loading && !current" class="mt-3 h-64 animate-pulse rounded-xl border border-line bg-canvas/50" />
 
-        <template v-else-if="current">
+        <template v-else-if="current && currentImage">
           <a
-            :href="`/api/comfy/images/${current.id}/file`"
+            :href="`/api/comfy/images/${currentImage.id}/file`"
             target="_blank"
             rel="noreferrer"
             class="mt-3 block overflow-hidden rounded-xl border border-line bg-canvas/60"
           >
             <img
-              :key="current.id"
-              :src="`/api/comfy/images/${current.id}/file`"
-              :alt="current.prompt"
+              :key="currentImage.id"
+              :src="`/api/comfy/images/${currentImage.id}/file`"
+              :alt="currentImage.prompt"
               class="mx-auto max-h-[62vh] w-auto max-w-full object-contain"
             />
           </a>
           <div class="mt-2.5 flex flex-wrap items-start gap-x-3 gap-y-1.5">
-            <p class="min-w-0 flex-1 text-[11.5px] leading-relaxed text-fg-subtle">{{ current.prompt }}</p>
+            <p class="min-w-0 flex-1 text-[11.5px] leading-relaxed text-fg-subtle">{{ currentImage.prompt }}</p>
             <div class="flex shrink-0 items-center gap-1.5">
-              <span
-                class="rounded bg-raised px-1.5 py-px text-[10px] text-fg-subtle"
-                :title="current.aspectRatio"
-              >
-                {{ aspectLabel(current.aspectRatio) }}
+              <span class="rounded bg-raised px-1.5 py-px text-[10px] text-fg-subtle" :title="currentImage.aspectRatio">
+                {{ aspectLabel(currentImage.aspectRatio) }}
               </span>
-              <span v-if="current.enhancePrompt" class="rounded bg-violet-500/12 px-1.5 py-px text-[10px] text-brand">
+              <span v-if="currentImage.enhancePrompt" class="rounded bg-violet-500/12 px-1.5 py-px text-[10px] text-brand">
                 优化过
               </span>
               <button
@@ -373,7 +347,7 @@ onBeforeUnmount(stopPolling)
               </button>
             </div>
           </div>
-          <p v-if="current.enhancePrompt" class="mt-1 text-[10.5px] text-fg-faint">
+          <p v-if="currentImage.enhancePrompt" class="mt-1 text-[10.5px] text-fg-faint">
             开了提示词优化，模型实际用的是改写后的英文段落，这里显示的是你输入的原话。
           </p>
         </template>
@@ -383,28 +357,39 @@ onBeforeUnmount(stopPolling)
           <p class="mt-1 text-[11.5px] text-fg-subtle">左边写好描述，点「生成」。</p>
         </div>
 
-        <!-- 历史 -->
-        <div v-if="history.length" class="mt-4 border-t border-line pt-3">
+        <!-- 最近任务：有图的、在跑的、失败的都在这里，切页回来不用重新找 -->
+        <div v-if="jobs.length" class="mt-4 border-t border-line pt-3">
           <div class="flex items-baseline justify-between">
-            <p class="text-[11.5px] text-fg-body">历史出图</p>
-            <p class="text-[10.5px] text-fg-faint">存在 data/comfy/，删库前一直都在</p>
+            <p class="text-[11.5px] text-fg-body">最近任务</p>
+            <p class="text-[10.5px] text-fg-faint">状态存在后端，刷新也不丢</p>
           </div>
           <div class="mt-2 grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-5">
             <button
-              v-for="img in history"
-              :key="img.id"
+              v-for="j in jobs"
+              :key="j.promptId"
               type="button"
               class="group relative aspect-square overflow-hidden rounded-lg border transition"
-              :class="img.id === current?.id ? 'border-violet-500/60' : 'border-line hover:border-line-strong'"
-              :title="img.prompt"
-              @click="pick(img)"
+              :class="j.promptId === current?.promptId ? 'border-violet-500/60' : 'border-line hover:border-line-strong'"
+              :title="j.prompt"
+              @click="pick(j)"
             >
               <img
-                :src="`/api/comfy/images/${img.id}/file`"
-                :alt="img.prompt"
+                v-if="j.images[0]"
+                :src="`/api/comfy/images/${j.images[0].id}/file`"
+                :alt="j.prompt"
                 loading="lazy"
                 class="size-full object-cover transition group-hover:scale-[1.03]"
               />
+              <span
+                v-else
+                class="flex size-full flex-col items-center justify-center gap-1 bg-canvas/60 text-[10.5px] text-fg-subtle"
+              >
+                <span
+                  class="size-1.5 rounded-full"
+                  :class="j.status === 'failed' ? 'bg-rose-500' : 'animate-pulse bg-violet-500'"
+                />
+                {{ statusText(j) }}
+              </span>
             </button>
           </div>
         </div>

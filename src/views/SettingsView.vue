@@ -36,7 +36,14 @@ const LLM_TABS: { key: LlmTab; label: string }[] = [
 
 /** ComfyUI 分区两个子页签：进程与监控 / 文生图工作流 */
 type ComfyTab = 'process' | 't2i'
-const comfyTab = ref<ComfyTab>('process')
+const COMFY_TAB_KEY = 'aivideoj.settings.comfytab'
+const comfyTab = ref<ComfyTab>(readComfyTab())
+watch(comfyTab, (v) => localStorage.setItem(COMFY_TAB_KEY, v))
+
+/** 上次停在哪个子页签就回哪个：切去项目再回来不该又落回「进程与监控」 */
+function readComfyTab(): ComfyTab {
+  return localStorage.getItem(COMFY_TAB_KEY) === 't2i' ? 't2i' : 'process'
+}
 const COMFY_TABS: { key: ComfyTab; label: string }[] = [
   { key: 'process', label: '进程与监控' },
   { key: 't2i', label: '文生图' },

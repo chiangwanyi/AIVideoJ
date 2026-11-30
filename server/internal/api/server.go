@@ -47,6 +47,7 @@ type Options struct {
 	// ComfyImages 是文生图产物记录；ComfyDir 是图本体落盘目录（通常 <data>/comfy）。
 	// 两者都为空时出图相关接口直接报「未初始化」，进程控制不受影响。
 	ComfyImages *store.ComfyImageStore
+	ComfyJobs   *store.ComfyJobStore
 	ComfyDir    string
 	// LogDir 服务端日志目录，ComfyUI 的启动输出落在 <LogDir>/comfyui.log。
 	// 空表示不落盘。放在数据库同级的 logs/ 下，跟 data/ 一起被忽略。
@@ -76,8 +77,21 @@ func New(o Options) *Server {
 		tasks:       newTaskStore(),
 		auth:        newPasscode(o.Passcode),
 	}
-	if o.ComfyImages != nil {
-		s.comfyT2I = comfy.NewService(client, o.ComfyImages, o.ComfyDir)
+	if o.ComfyImages != nil && o.ComfyJobs != nil {
+		s.comfyT2I = comfy.NewService(client, o.ComfyJobs, o.ComfyImages, o.ComfyDir)
 	}
 	return s
+}
+
+// ResumeComfy 让上次没跑完的出图任务重新挂上后台跟踪。
+// 放在 Handler 之前调用：任务状态自己会推进，不依赖有没有前端在轮询。
+func (s *Server) ResumeComfy() {
+	if s.comfyT2I == nil {
+		return
+	}
+	cfg, err := s.loadComfy()
+	if err != nil {
+		return
+	}
+	s.comfyT2I.Resume(cfg.Port)
 }

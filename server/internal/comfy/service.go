@@ -2,7 +2,6 @@ package comfy
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -12,161 +11,257 @@ import (
 	"aivideoj/server/internal/store"
 )
 
-// Service 把「提交工作流 → 查状态 → 把图收回来」串成一条线。
+// Service 负责一次文生图任务的完整生命周期：提交 → 后台盯进度 → 把图取回落盘。
 //
-// 提交参数只放在内存里（prompt_id → 参数 + 开始时间）：它只用于补全落库元数据，
-// 丢了不影响出图本身。真正需要长期留存的是图片记录，那部分在 SQLite 里。
-// errBusy 表示另一个轮询正在下载同一批图，这次先别急着判定失败。
-var errBusy = errors.New("图片还在下载")
+// 关键点：**进度由后端自己推进**，不是前端轮询时顺手算出来的。
+// 前端只是每几秒读一次数据库 —— 用户切走页面、刷新浏览器，任务照跑不误。
+// 进程重启也没关系：Resume 会把还在 queued/running 的任务重新挂上 watcher。
+
+const (
+	statusQueued  = "queued"
+	statusRunning = "running"
+	statusDone    = "done"
+	statusFailed  = "failed"
+
+	watchInterval = 2 * time.Second
+	watchTimeout  = 30 * time.Minute
+)
 
 type Service struct {
 	client *Client
+	jobs   *store.ComfyJobStore
 	images *store.ComfyImageStore
 	dir    string
 
-	mu     sync.Mutex
-	meta   map[string]*jobMeta
-	saving map[string]bool // 正在下载的 prompt_id，防止两次轮询重复下载
+	mu       sync.Mutex
+	watching map[string]bool // 同一个 prompt_id 只允许一个 watcher
 }
 
-type jobMeta struct {
-	params    Params
-	startedAt time.Time
-}
-
-func NewService(client *Client, images *store.ComfyImageStore, imageDir string) *Service {
+func NewService(client *Client, jobs *store.ComfyJobStore, images *store.ComfyImageStore, imageDir string) *Service {
 	return &Service{
-		client: client,
-		images: images,
-		dir:    imageDir,
-		meta:   make(map[string]*jobMeta),
-		saving: make(map[string]bool),
+		client:   client,
+		jobs:     jobs,
+		images:   images,
+		dir:      imageDir,
+		watching: make(map[string]bool),
 	}
 }
 
-// JobStatus 是给前端的一次状态快照。
-type JobStatus struct {
-	State     string             `json:"state"`
-	Position  int                `json:"position,omitempty"`
-	ElapsedMs int64              `json:"elapsedMs"`
-	Error     string             `json:"error,omitempty"`
-	Images    []store.ComfyImage `json:"images"`
-}
-
-// Submit 排一次出图任务，返回 ComfyUI 的 prompt_id。
-func (s *Service) Submit(ctx context.Context, port int, p Params) (string, error) {
+// Submit 排一次出图任务，落库后立刻起 watcher，返回完整任务记录。
+func (s *Service) Submit(ctx context.Context, port int, p Params) (store.ComfyJob, error) {
 	graph, err := Build(p)
 	if err != nil {
-		return "", err
+		return store.ComfyJob{}, err
 	}
 	if err := os.MkdirAll(s.dir, 0o755); err != nil {
-		return "", fmt.Errorf("创建出图目录: %w", err)
+		return store.ComfyJob{}, fmt.Errorf("创建出图目录: %w", err)
 	}
 
 	id, err := s.client.Submit(ctx, port, graph, "aivideoj")
 	if err != nil {
-		return "", err
+		return store.ComfyJob{}, err
 	}
-	s.mu.Lock()
-	s.meta[id] = &jobMeta{params: p, startedAt: time.Now()}
-	for k := range s.meta {
-		if k != id && len(s.meta) > 50 {
-			delete(s.meta, k)
+
+	job := store.ComfyJob{
+		PromptID:       id,
+		Status:         statusQueued,
+		Prompt:         p.Prompt,
+		NegativePrompt: p.NegativePrompt,
+		Seed:           p.Seed,
+		AspectRatio:    p.AspectRatio,
+		Megapixels:     p.Megapixels,
+		EnhancePrompt:  p.EnhancePrompt,
+	}
+	if err := s.jobs.Create(job); err != nil {
+		return store.ComfyJob{}, err
+	}
+	go s.watch(port, id)
+	return s.Status(id)
+}
+
+// Status 只读数据库：watcher 每 2 秒把 ComfyUI 的状态写回来，这里不再直接问 ComfyUI。
+// 这样前端在哪个页面、有没有在轮询，都不影响任务推进。
+func (s *Service) Status(promptID string) (store.ComfyJob, error) {
+	job, err := s.jobs.Get(promptID)
+	if err != nil {
+		return store.ComfyJob{}, err
+	}
+	imgs, err := s.images.ListByPrompt(promptID)
+	if err != nil {
+		return store.ComfyJob{}, err
+	}
+	job.Images = imgs
+	if job.Status == statusQueued || job.Status == statusRunning {
+		// 数据库里的 elapsed 每 2 秒才更新一次，读的时候按创建时间补到当下
+		job.ElapsedMs = time.Since(job.CreatedAt).Milliseconds()
+	}
+	return job, nil
+}
+
+// ListJobs 列出最近的任务，done 的带上图片。
+func (s *Service) ListJobs(limit int) ([]store.ComfyJob, error) {
+	jobs, err := s.jobs.List(limit)
+	if err != nil {
+		return nil, err
+	}
+	for i := range jobs {
+		imgs, err := s.images.ListByPrompt(jobs[i].PromptID)
+		if err != nil {
+			return nil, err
+		}
+		jobs[i].Images = imgs
+		if jobs[i].Status == statusQueued || jobs[i].Status == statusRunning {
+			jobs[i].ElapsedMs = time.Since(jobs[i].CreatedAt).Milliseconds()
 		}
 	}
-	s.mu.Unlock()
-	return id, nil
+	return jobs, nil
 }
 
-// Status 查任务状态；一旦完成，顺手把图下载到本地并落库（只做一次）。
-func (s *Service) Status(ctx context.Context, port int, promptID string) (JobStatus, error) {
-	st, err := s.client.Status(ctx, port, promptID)
+// Resume 在进程启动时调用：把上次没跑完的任务重新挂上 watcher。
+// ComfyUI 若已重启，它在历史里查不到这些 prompt，几次之后会被判失败，不会一直挂着。
+func (s *Service) Resume(port int) {
+	jobs, err := s.jobs.Unfinished()
 	if err != nil {
-		return JobStatus{State: "unknown", Error: err.Error()}, nil
+		return
 	}
-
-	s.mu.Lock()
-	meta := s.meta[promptID]
-	s.mu.Unlock()
-
-	out := JobStatus{State: st.State, Position: st.Position, Error: st.Error, Images: []store.ComfyImage{}}
-	if meta != nil && st.State != "queued" {
-		out.ElapsedMs = time.Since(meta.startedAt).Milliseconds()
+	for _, j := range jobs {
+		go s.watch(port, j.PromptID)
 	}
-	if st.State != "done" {
-		return out, nil
-	}
-
-	imgs, err := s.collect(ctx, port, promptID, st.Images, meta)
-	if errors.Is(err, errBusy) {
-		out.State = "running"
-		return out, nil
-	}
-	if err != nil {
-		out.State = "failed"
-		out.Error = err.Error()
-		return out, nil
-	}
-	out.Images = imgs
-	if len(imgs) == 0 {
-		out.State = "failed"
-		out.Error = "工作流跑完了，但没有产出图片（SaveImage 节点没拿到图）"
-	}
-	return out, nil
 }
 
-// collect 幂等：同一个 prompt_id 已经落过盘就直接读库，不重复下载。
-func (s *Service) collect(ctx context.Context, port int, promptID string, refs []ImageRef, meta *jobMeta) ([]store.ComfyImage, error) {
-	if saved, err := s.images.HasPrompt(promptID); err != nil {
-		return nil, err
-	} else if saved {
-		return s.images.ListByPrompt(promptID)
-	}
-
+// watch 是唯一推进任务状态的地方。每 2 秒问一次 ComfyUI：
+//   - 排队 → 写 position
+//   - 运行 → 写 elapsed
+//   - 完成 → 下载图片、落库、标 done
+//   - 失败 / 查不到 / 超时 / 长时间连不上 → 标 failed 并写原因
+func (s *Service) watch(port int, promptID string) {
 	s.mu.Lock()
-	if s.saving[promptID] {
+	if s.watching[promptID] {
 		s.mu.Unlock()
-		return nil, errBusy
+		return
 	}
-	s.saving[promptID] = true
+	s.watching[promptID] = true
 	s.mu.Unlock()
 	defer func() {
 		s.mu.Lock()
-		delete(s.saving, promptID)
+		delete(s.watching, promptID)
 		s.mu.Unlock()
 	}()
 
-	if len(refs) == 0 {
+	job, err := s.jobs.Get(promptID)
+	if err != nil {
+		return
+	}
+
+	deadline := time.Now().Add(watchTimeout)
+	ticker := time.NewTicker(watchInterval)
+	defer ticker.Stop()
+
+	unknown, faults := 0, 0
+	for range ticker.C {
+		elapsed := time.Since(job.CreatedAt).Milliseconds()
+		if time.Now().After(deadline) {
+			s.finish(promptID, statusFailed, "任务超时（30 分钟没有结果），已放弃追踪", elapsed)
+			return
+		}
+
+		// 每次查询单独给超时，别让一次卡死把 watcher 拖住
+		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		st, err := s.client.Status(ctx, port, promptID)
+		cancel()
+		if err != nil {
+			faults++
+			// 连不上时保持原状态，但 elapsed 继续走，前端看得出还在等
+			_ = s.jobs.Progress(promptID, statusRunning, 0, elapsed)
+			if faults >= 15 {
+				s.finish(promptID, statusFailed, "连不上 ComfyUI："+err.Error(), elapsed)
+				return
+			}
+			continue
+		}
+		faults = 0
+
+		switch st.State {
+		case statusQueued:
+			unknown = 0
+			_ = s.jobs.Progress(promptID, statusQueued, st.Position, elapsed)
+		case statusRunning:
+			unknown = 0
+			_ = s.jobs.Progress(promptID, statusRunning, 0, elapsed)
+		case statusFailed:
+			s.finish(promptID, statusFailed, st.Error, elapsed)
+			return
+		case statusDone:
+			dlCtx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+			imgs, err := s.collect(dlCtx, port, job)
+			cancel()
+			if err != nil {
+				// 图已经跑出来了，下载失败就重试几次，别急着判失败
+				faults++
+				_ = s.jobs.Progress(promptID, statusRunning, 0, elapsed)
+				if faults >= 5 {
+					s.finish(promptID, statusFailed, "取图失败："+err.Error(), elapsed)
+					return
+				}
+				continue
+			}
+			if len(imgs) == 0 {
+				s.finish(promptID, statusFailed, "工作流跑完了，但没有产出图片（SaveImage 节点没拿到图）", elapsed)
+				return
+			}
+			s.finish(promptID, statusDone, "", elapsed)
+			return
+		default: // unknown
+			unknown++
+			if unknown >= 5 {
+				s.finish(promptID, statusFailed, "ComfyUI 里查不到这个任务了（多半是它被重启过）", elapsed)
+				return
+			}
+		}
+	}
+}
+
+func (s *Service) finish(promptID, status, errMsg string, elapsed int64) {
+	_ = s.jobs.Finish(promptID, status, errMsg, elapsed)
+}
+
+// collect 幂等：同一个 prompt_id 已经落过盘就直接读库，不重复下载。
+func (s *Service) collect(ctx context.Context, port int, job store.ComfyJob) ([]store.ComfyImage, error) {
+	if saved, err := s.images.HasPrompt(job.PromptID); err != nil {
+		return nil, err
+	} else if saved {
+		return s.images.ListByPrompt(job.PromptID)
+	}
+
+	st, err := s.client.Status(ctx, port, job.PromptID)
+	if err != nil {
+		return nil, err
+	}
+	if len(st.Images) == 0 {
 		return nil, fmt.Errorf("工作流没有产出图片")
 	}
 
-	p := Params{}
-	elapsed := int64(0)
-	if meta != nil {
-		p = meta.params
-		elapsed = time.Since(meta.startedAt).Milliseconds()
-	}
-
-	out := make([]store.ComfyImage, 0, len(refs))
-	for i, ref := range refs {
+	elapsed := time.Since(job.CreatedAt).Milliseconds()
+	out := make([]store.ComfyImage, 0, len(st.Images))
+	for i, ref := range st.Images {
 		data, err := s.client.Download(ctx, port, ref)
 		if err != nil {
 			return nil, err
 		}
-		name := fmt.Sprintf("%s_%02d%s", promptID, i, filepath.Ext(ref.Filename))
+		name := fmt.Sprintf("%s_%02d%s", job.PromptID, i, filepath.Ext(ref.Filename))
 		if err := os.WriteFile(filepath.Join(s.dir, name), data, 0o644); err != nil {
 			return nil, fmt.Errorf("保存图片: %w", err)
 		}
 		img, err := s.images.Add(store.ComfyImage{
-			PromptID:       promptID,
-			Prompt:         p.Prompt,
-			NegativePrompt: p.NegativePrompt,
-			Seed:           p.Seed,
+			PromptID:       job.PromptID,
+			Prompt:         job.Prompt,
+			NegativePrompt: job.NegativePrompt,
+			Seed:           job.Seed,
 			Width:          ref.Metadata.Width,
 			Height:         ref.Metadata.Height,
-			AspectRatio:    p.AspectRatio,
-			Megapixels:     p.Megapixels,
-			EnhancePrompt:  p.EnhancePrompt,
+			AspectRatio:    job.AspectRatio,
+			Megapixels:     job.Megapixels,
+			EnhancePrompt:  job.EnhancePrompt,
 			ElapsedMs:      elapsed,
 			File:           name,
 		})
@@ -187,10 +282,10 @@ func (s *Service) Open(img store.ComfyImage) (*os.File, error) {
 	return f, nil
 }
 
-// List 读最近的出图记录。
-func (s *Service) List(limit int) ([]store.ComfyImage, error) {
+// ListImages 读最近的出图记录。
+func (s *Service) ListImages(limit int) ([]store.ComfyImage, error) {
 	return s.images.List(limit)
 }
 
-// Store 暴露底层 store，供 handler 按 id 查记录。
-func (s *Service) Store() *store.ComfyImageStore { return s.images }
+// ImageStore 暴露图片 store，供 handler 按 id 查记录。
+func (s *Service) ImageStore() *store.ComfyImageStore { return s.images }

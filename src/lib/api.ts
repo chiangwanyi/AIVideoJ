@@ -5,9 +5,9 @@ import type {
   ComfyImage,
   ComfyStats,
   ComfyStatus,
+  ComfyJob,
   ComfyT2IInput,
   ComfyT2IMeta,
-  ComfyT2IStatus,
   CreateProjectInput,
   EditJob,
   LlmCall,
@@ -315,16 +315,21 @@ export const api = {
     return request<ComfyT2IMeta>('/api/comfy/t2i/meta')
   },
 
-  comfyT2IGenerate(input: ComfyT2IInput): Promise<{ promptId: string; seed: number }> {
-    return request<{ promptId: string; seed: number }>('/api/comfy/t2i', {
+  /** 提交后立刻返回任务记录；进度由后端自己推进 */
+  comfyT2IGenerate(input: ComfyT2IInput): Promise<ComfyJob> {
+    return request<ComfyJob>('/api/comfy/t2i', {
       method: 'POST',
       body: JSON.stringify(input),
     })
   },
 
-  /** 轮询一次任务状态；完成时后端已经把图下载并落库 */
-  comfyT2IStatus(promptId: string): Promise<ComfyT2IStatus> {
-    return request<ComfyT2IStatus>(`/api/comfy/t2i/${encodeURIComponent(promptId)}`)
+  /** 最近任务（含运行中）。前端定时拉这个，不关心页面在不在 */
+  comfyT2IJobs(limit = 30): Promise<{ items: ComfyJob[] }> {
+    return request<{ items: ComfyJob[] }>(`/api/comfy/t2i/jobs?limit=${limit}`)
+  },
+
+  comfyT2IStatus(promptId: string): Promise<ComfyJob> {
+    return request<ComfyJob>(`/api/comfy/t2i/${encodeURIComponent(promptId)}`)
   },
 
   listComfyImages(limit = 40): Promise<{ items: ComfyImage[] }> {

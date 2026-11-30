@@ -103,7 +103,7 @@ func Start(cfg Config) (*App, error) {
 
 	resources := store.NewResourceStore(db, resDir)
 
-	handler := api.New(api.Options{
+	srv := api.New(api.Options{
 		Projects:    store.NewProjectStore(db),
 		Resources:   resources,
 		Shots:       store.NewShotStore(db, resources),
@@ -112,10 +112,14 @@ func Start(cfg Config) (*App, error) {
 		Skills:      skills,
 		Comfy:       store.NewComfyStore(db),
 		ComfyImages: store.NewComfyImageStore(db),
+		ComfyJobs:   store.NewComfyJobStore(db),
 		ComfyDir:    filepath.Join(filepath.Dir(cfg.DBPath), "comfy"),
 		LogDir:      filepath.Join(filepath.Dir(cfg.DBPath), "logs"),
 		Passcode:    cfg.Passcode,
-	}).Handler(cfg.DistDirs)
+	})
+	// 先恢复上次没跑完的出图任务，再把路由挂出去：任务推进不依赖前端是否在轮询
+	srv.ResumeComfy()
+	handler := srv.Handler(cfg.DistDirs)
 
 	if strings.TrimSpace(cfg.Passcode) != "" {
 		// 只报「开了」，绝不打印口令：日志会进 journal，等于把口令写在磁盘上
