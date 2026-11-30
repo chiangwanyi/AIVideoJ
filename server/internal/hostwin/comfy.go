@@ -1,6 +1,7 @@
 package hostwin
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -8,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -193,8 +195,11 @@ func (m *Manager) Start(ctx context.Context, cfg Config) (Status, error) {
 		cmd.Stdout = logf
 		cmd.Stderr = logf
 	}
-	// 写文件时 python 是块缓冲，日志要等很久才出来；强制无缓冲才能看到启动进度。
-	cmd.Env = append(os.Environ(), "PYTHONUNBUFFERED=1", "PYTHONIOENCODING=utf-8")
+	// 注意：这里不能用 cmd.Env 设 PYTHONUNBUFFERED / PYTHONIOENCODING。
+	// 进程经 WSL interop 拉起，Linux 侧环境变量不会传给 Windows 侧进程（实测
+	// 自定义变量一律为 None），这两个变量等于没设。缓冲和编码一律改由命令行
+	// 参数 -u / -X utf8 解决，见 buildArgs。
+	cmd.Env = os.Environ()
 
 	if err := cmd.Start(); err != nil {
 		msg := "无法启动 Windows 进程（interop 不通或路径写错）：" + firstLine(err.Error())
@@ -300,8 +305,15 @@ func (m *Manager) setErr(msg string) {
 // buildArgs 拼 python 的命令行。
 // 便携版解释器（.../python_embeded/python.exe）必须带 -s，否则会把用户 site-packages
 // 混进来，ComfyUI 的依赖就乱了。
+//
+// -u：进程 stdout 被重定向到日志文件，不加会块缓冲，启动进度要等很久才落盘。
+// -X utf8：Windows 中文环境下 python 的 stdio 默认是 GBK，自定义节点（如
+// ComfyUI_LayerStyle）的提示里带 emoji 就会抛 UnicodeEncodeError，从 logging
+// 的异常处理里二次抛出，直接把启动流程打断（exit 1）。环境变量跨 interop 传不
+// 过去，只有命令行参数可靠，所以这里强制 UTF-8 模式。
 func buildArgs(pyWSL, mainPy, extra string) []string {
-	args := make([]string, 0, 6)
+	args := make([]string, 0, 8)
+	args = append(args, "-u", "-X", "utf8")
 	if strings.Contains(strings.ToLower(pyWSL), "python_embeded") {
 		args = append(args, "-s")
 	}
@@ -395,7 +407,12 @@ func (m *Manager) logPrintf(format string, args ...any) {
 	fmt.Fprintf(f, format+"\n", args...)
 }
 
-// logTail 读日志末尾 16KB。
+// ansiCSI 匹配 \x1b[32m 这类 CSI 转义（颜色、光标）。ComfyUI 把颜色码原样写进
+// 日志文件，前端面板不认，直接剥掉给人看干净的文本。
+var ansiCSI = regexp.MustCompile("\x1b\\[[0-9;?]*[ -/]*[@-~]")
+
+// logTail 读日志末尾 16KB。写入点正好落在行中间时丢掉那半行，
+// 否则日志开头会是一句残缺的 traceback 尾巴（也可能切断 UTF-8 多字节）。
 func (m *Manager) logTail() string {
 	p := m.logFilePath()
 	if p == "" {
@@ -421,6 +438,13 @@ func (m *Manager) logTail() string {
 	b, err := io.ReadAll(f)
 	if err != nil {
 		return ""
+	}
+	b = ansiCSI.ReplaceAll(b, nil)
+	b = bytes.ReplaceAll(b, []byte("\r\n"), []byte("\n"))
+	if off > 0 {
+		if i := bytes.IndexByte(b, '\n'); i >= 0 {
+			b = b[i+1:]
+		}
 	}
 	return string(b)
 }

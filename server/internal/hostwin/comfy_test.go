@@ -1,6 +1,11 @@
 package hostwin
 
-import "testing"
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
 
 func TestParseListening(t *testing.T) {
 	// 真实 netstat -ano 的片段（Windows 10/11，含 IPv6 行与相邻端口）
@@ -26,9 +31,10 @@ Active Connections
 }
 
 func TestBuildArgs(t *testing.T) {
-	// 便携版解释器要带 -s，系统 python 不能带
+	// 便携版解释器要带 -s，系统 python 不能带；-u / -X utf8 两者都要有，
+	// 它们是唯一能跨 WSL interop 生效的编码与缓冲控制手段。
 	embedded := buildArgs("/mnt/d/ComfyUI/python_embeded/python.exe", "main.py", "--listen 0.0.0.0 --port 8188")
-	want := []string{"-s", "main.py", "--listen", "0.0.0.0", "--port", "8188"}
+	want := []string{"-u", "-X", "utf8", "-s", "main.py", "--listen", "0.0.0.0", "--port", "8188"}
 	if len(embedded) != len(want) {
 		t.Fatalf("embedded args = %v, want %v", embedded, want)
 	}
@@ -39,8 +45,47 @@ func TestBuildArgs(t *testing.T) {
 	}
 
 	system := buildArgs("/mnt/c/Python312/python.exe", "main.py", "")
-	if len(system) != 1 || system[0] != "main.py" {
-		t.Fatalf("system args = %v, want [main.py]", system)
+	wantSystem := []string{"-u", "-X", "utf8", "main.py"}
+	if len(system) != len(wantSystem) {
+		t.Fatalf("system args = %v, want %v", system, wantSystem)
+	}
+	for i := range wantSystem {
+		if system[i] != wantSystem[i] {
+			t.Fatalf("system args = %v, want %v", system, wantSystem)
+		}
+	}
+}
+
+func TestLogTailDropsPartialFirstLine(t *testing.T) {
+	dir := t.TempDir()
+	// 撑过 16KB，让截断点落在中间某行；日志开头不能是半句话。
+	body := strings.Repeat("x", 100) + "\n"
+	body = strings.Repeat(body, 200)
+	if err := os.WriteFile(filepath.Join(dir, "comfyui.log"), []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	got := NewManager(dir).logTail()
+	if len(got) == 0 {
+		t.Fatal("tail 不该为空")
+	}
+	if !strings.HasPrefix(got, strings.Repeat("x", 100)+"\n") {
+		t.Fatalf("tail 第一行被截断了：%.40q", got)
+	}
+	if len(got) > 16<<10 {
+		t.Fatalf("tail 超长：%d", len(got))
+	}
+}
+
+func TestLogTailStripsAnsiAndCR(t *testing.T) {
+	dir := t.TempDir()
+	raw := "\x1b[32m[INFO]\x1b[0m setup plugin\r\n\x1b[1m\x1b[33m[WARNING]\x1b[0m forced single GPU\r\n"
+	if err := os.WriteFile(filepath.Join(dir, "comfyui.log"), []byte(raw), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	got := NewManager(dir).logTail()
+	want := "[INFO] setup plugin\n[WARNING] forced single GPU\n"
+	if got != want {
+		t.Fatalf("logTail = %q, want %q", got, want)
 	}
 }
 
