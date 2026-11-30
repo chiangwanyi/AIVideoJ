@@ -117,6 +117,30 @@ async function onDragEnd() {
     await load()
   }
 }
+
+/**
+ * 触屏上的排序入口：HTML5 拖拽在手机上不可用（长按会被当成滚动打断），
+ * 所以卡片上另给「上移 / 下移」。逻辑和拖拽共用同一个 reorder 接口。
+ */
+async function moveShot(index: number, delta: number) {
+  const to = index + delta
+  if (to < 0 || to >= shots.value.length) return
+  const before = shots.value
+  const arr = shots.value.slice()
+  const [moved] = arr.splice(index, 1)
+  arr.splice(to, 0, moved)
+  shots.value = arr.map((s, i) => ({ ...s, position: i + 1 }))
+  try {
+    shots.value = await api.reorderShots(
+      props.projectId,
+      shots.value.map((s) => s.id),
+    )
+    toast('分镜顺序已保存', 'success')
+  } catch (e) {
+    shots.value = before
+    toast(e instanceof Error ? e.message : String(e), 'error')
+  }
+}
 </script>
 
 <template>
@@ -130,8 +154,8 @@ async function onDragEnd() {
   />
 
   <div v-else>
-    <div class="flex items-start gap-3">
-      <div class="min-w-0">
+    <div class="flex flex-wrap items-start gap-x-3 gap-y-2.5">
+      <div class="min-w-0 flex-1 max-sm:basis-full">
         <h2 class="text-[15px] font-semibold tracking-tight text-fg">分镜</h2>
         <p class="mt-0.5 text-[11.5px] text-fg-subtle">
           <template v-if="stats.count">
@@ -145,7 +169,9 @@ async function onDragEnd() {
           <template v-else>一个分镜就是成片里的一个片段，顺序即成片顺序</template>
         </p>
       </div>
-      <div class="ml-auto flex shrink-0 gap-2">
+      <div
+        class="ml-auto flex shrink-0 gap-2 max-sm:ml-0 max-sm:w-full max-sm:[&>*]:flex-1 max-sm:[&>*]:justify-center"
+      >
         <a
           :href="`#/p/${projectId}/resources`"
           class="inline-flex h-[30px] items-center gap-1.5 rounded-lg border border-line bg-raised/60 px-3 text-[12.5px] text-fg transition hover:bg-raised"
@@ -187,7 +213,13 @@ async function onDragEnd() {
         @drop.prevent
         @dragend="onDragEnd"
       >
-        <ShotCard :shot="s" @open="openDetail(s)" />
+        <ShotCard
+          :shot="s"
+          :first="i === 0"
+          :last="i === shots.length - 1"
+          @open="openDetail(s)"
+          @move="moveShot(i, $event)"
+        />
       </div>
     </div>
 

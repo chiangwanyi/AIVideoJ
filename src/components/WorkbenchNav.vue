@@ -25,7 +25,7 @@ defineProps<{ active: string }>()
     </div>
 
     <nav
-      class="flex items-center gap-1 overflow-x-auto px-2 pb-2 md:mt-1 md:flex-1 md:flex-col md:items-stretch md:overflow-visible md:px-2.5 md:pb-0"
+      class="no-scrollbar scroll-fade-x flex items-center gap-1 overflow-x-auto px-2 pb-2 md:mt-1 md:flex-1 md:flex-col md:items-stretch md:overflow-visible md:px-2.5 md:pb-0"
     >
       <p
         class="mb-1.5 hidden shrink-0 px-2 text-[10px] uppercase tracking-[0.12em] text-fg-subtle md:block"

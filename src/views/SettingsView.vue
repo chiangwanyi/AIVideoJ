@@ -294,7 +294,7 @@ const plans = {
             :class="c.isActive ? 'border-violet-500/35 bg-violet-500/[0.05]' : 'border-line'"
           >
             <div class="flex flex-wrap items-start gap-x-3 gap-y-1.5">
-              <div class="min-w-0 flex-1">
+              <div class="min-w-0 flex-1 max-sm:basis-full">
                 <p class="flex items-center gap-2 text-[13px] font-medium text-fg">
                   <span class="truncate">{{ c.name }}</span>
                   <span
@@ -317,11 +317,11 @@ const plans = {
                 <p class="mt-1 text-[10.5px] text-fg-subtle">
                   密钥
                   <span class="font-mono text-fg-muted">{{ c.hasKey ? c.keyHint : '未设置（无鉴权）' }}</span>
-                  <span class="ml-2 text-fg-faint">更新于 {{ formatRelative(c.updatedAt) }}</span>
+                  <span class="ml-2 whitespace-nowrap text-fg-faint">更新于 {{ formatRelative(c.updatedAt) }}</span>
                 </p>
               </div>
 
-              <div class="flex shrink-0 items-center gap-1.5">
+              <div class="flex shrink-0 items-center gap-1.5 max-sm:w-full max-sm:justify-end">
                 <button
                   type="button"
                   :disabled="testing === c.id"

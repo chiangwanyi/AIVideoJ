@@ -35,7 +35,7 @@ const emit = defineEmits<{
 
       <button
         type="button"
-        class="absolute right-2 top-2 grid size-6 place-items-center rounded-md border border-white/15 bg-black/50 text-white/70 opacity-0 backdrop-blur-sm transition hover:bg-black/75 hover:text-white focus-visible:opacity-100 group-hover:opacity-100"
+        class="hover-only absolute right-2 top-2 grid size-6 place-items-center rounded-md border border-white/15 bg-black/50 text-white/70 opacity-0 backdrop-blur-sm transition hover:bg-black/75 hover:text-white focus-visible:opacity-100 group-hover:opacity-100"
         aria-label="更多操作"
         @click.stop="emit('menu', $event)"
       >

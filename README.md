@@ -143,6 +143,28 @@ SQLite 文件默认在 `data/aivideoj.db`（可用 `AIVIDEOJ_DB` 覆盖）。`pn
 
 新增 UI 一律用这些语义类，**不要再写 `bg-zinc-900`、`border-white/10` 这类直接色值**，否则浅色主题下会漏掉。媒体上的叠加层是例外：压在视频 / 封面上的徽标、控制条必须固定写 `bg-black/xx` + `text-white/xx`，因为它们永远叠在画面上，不跟随主题表面。
 
+## 移动端竖屏
+
+界面按「桌面为主、手机可用」设计：窄屏全部退化成单列，横向不出现滚动条。断点用 Tailwind 默认值，`max-sm`（< 640px）算手机，`md`（768px）起侧边栏。
+
+三条全局约定都写在 `src/style.css` 末尾，改手机端观感先看那里：
+
+| 约定 | 作用 |
+| --- | --- |
+| `@media (max-width: 640px)` 块 | 表单控件字号强制 16px（iOS 聚焦时不会放大整页），`h-[26~30px]` 一类按钮抬到 34~36px，手指点得中 |
+| `.hover-only` | 卡片右上角的「更多 / 编辑 / 删除」原本靠 `group-hover` 显形，触摸设备没有 hover，这里在 `(hover: none)` 下常显 |
+| `.no-scrollbar` / `.scroll-fade-x` | 横向滚动的导航条隐藏滚动条，两端加渐变，避免「被切掉一半的字」看起来像排版坏了 |
+
+各页面在窄屏的具体退化方式：
+
+- 顶栏面包屑只留「项目名 / 当前页」，项目名截到 40vw；品牌文字在小屏收起，只留方块 logo。
+- 项目内导航（概览 / 资源 / 分镜 / 工作流 / 合成导出）变成横向滑动的条；**待实现的子模块在窄屏直接不显示**，点了只有占位页，白占宽度。
+- 资源页、分镜页的标题区与操作按钮分两行，按钮等宽铺满。
+- 分镜卡片在窄屏底部多出「上移 / 下移」——HTML5 拖拽排序在触摸屏上不可用，手机只能靠这两个按钮调顺序。
+- 弹窗窄屏贴到 4~6vh 顶部、高度用 `dvh`，键盘弹起时不会把内容顶出屏幕。
+- 视频编辑器窄屏改纵向滚动：视频 34vh + 控制条 + 时间轴 + 操作面板依次排列。
+- 中英对照表在 700px 以下已经是「英文在上、中文在下」的单列布局，见 `BilingualPromptTable.vue` 的 scoped 样式。
+
 ## 大模型接入
 
 首页左侧边栏的「大模型」进入（`#/settings/llm`），项目页右上角的滑杆图标也指向这里（后者落回上次停留的分区）。
@@ -229,6 +251,22 @@ pnpm run go:build        # 产出 server/bin/aivideoj（go build ./cmd/aivideoj�
 ```bash
 PORT=9000 ./bin/aivideoj
 ```
+
+## 临时公网访问（Cloudflare 快速隧道）
+
+手机 5G 上想看一眼这份界面时，用 Cloudflare 快速隧道把 8080 挂出去，不需要域名也不需要账号：
+
+```bash
+pnpm run build          # 隧道只转发一个端口，Go 得能托管 dist
+pnpm dev:server         # 后端 8080（含 /api 与 dist）
+./scripts/tunnel.sh start   # 打印 https://xxx.trycloudflare.com
+./scripts/tunnel.sh url     # 忘了地址再取一次
+./scripts/tunnel.sh stop    # 用完关掉，域名立即作废
+```
+
+脚本用 `systemd-run --user` 把 `cloudflared` 挂在用户级 unit（默认 `aivideoj-tunnel.service`）上，关掉终端不断线；端口用 `PORT=` 覆盖，unit 名用 `CF_UNIT=` 覆盖。隧道重启后域名会变，`url` 重新取一次。
+
+**这个隧道没有任何鉴权**：链接本身就是凭据，谁拿到谁就能读写项目、资源，以及调用数据库里配的大模型（密钥不回传前端，但能被界面驱使调用）。只给自己临时用，别外传，用完 `stop`。
 
 ## API
 

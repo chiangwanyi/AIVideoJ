@@ -168,3 +168,67 @@ body {
 .text-\[17px\] { font-size: calc(17px + var(--fs-bump)); }
 .text-\[20px\] { font-size: calc(20px + var(--fs-bump)); }
 .text-\[26px\] { font-size: calc(26px + var(--fs-bump)); }
+
+/*
+ * 移动端竖屏（≤640px）补充。
+ *
+ * 目标：手机上全部页面单列、不出现横向滚动、手指点得中、iOS 聚焦表单不放大。
+ * 桌面端样式一行不改，所以这些规则只在窄屏媒体查询里生效。
+ */
+@media (max-width: 640px) {
+  /*
+   * iOS Safari 在 input / textarea / select 字号小于 16px 时会强制把整页放大，
+   * 失焦后也停在放大状态。表单控件统一抬到 16px 规避，纯展示文字不动。
+   */
+  input:not([type='checkbox']):not([type='radio']):not([type='file']),
+  textarea,
+  select {
+    font-size: 16px;
+  }
+
+  /*
+   * 触控目标至少 34px。组件里的高度都是 h-[Npx] 任意值，桌面刚合适、手机上偏小，
+   * 这里按原档位整体抬一档，不动任何间距和排版骨架。
+   */
+  .h-\[26px\],
+  .h-\[27px\],
+  .h-\[28px\] {
+    height: 34px;
+  }
+  .h-\[30px\] {
+    height: 36px;
+  }
+  .h-6 {
+    height: 32px;
+  }
+}
+
+/*
+ * 触摸设备没有 hover。卡片右上角的「更多 / 编辑 / 删除」原本靠 group-hover 显形，
+ * 手指上永远摸不到，这里在无 hover 的环境下一律常显。
+ * 未分层样式优先级高于 utilities 层，不需要 !important。
+ */
+@media (hover: none), (pointer: coarse) {
+  .hover-only {
+    opacity: 1;
+  }
+}
+
+/* 横向滚动的导航条不显示滚动条，手机上那点滚动条反而挡内容 */
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/*
+ * 横向滚动条右侧「还有内容」的提示：两端加渐变遮罩，
+ * 否则被切掉一半的文字看起来像排版坏了，而不是可以滑。
+ * 只在窄屏生效，桌面端是竖排导航，不需要。
+ */
+@media (max-width: 767.98px) {
+  .scroll-fade-x {
+    mask-image: linear-gradient(to right, transparent 0, #000 14px, #000 calc(100% - 18px), transparent 100%);
+  }
+}

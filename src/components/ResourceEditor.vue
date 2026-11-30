@@ -349,7 +349,7 @@ const placeholderName = computed(() => {
     <Transition name="fade">
       <div v-if="open && resource" class="fixed inset-0 z-40 flex flex-col bg-canvas" role="dialog" aria-modal="true">
         <!-- 顶栏 -->
-        <header class="flex h-[52px] shrink-0 items-center gap-3 border-b border-line px-4">
+        <header class="flex h-[52px] shrink-0 items-center gap-3 border-b border-line px-3 sm:px-4">
           <button
             type="button"
             class="inline-flex h-[28px] items-center gap-1.5 rounded-lg border border-line bg-panel px-2.5 text-[12px] text-fg-body transition hover:bg-raised disabled:opacity-40"
@@ -369,7 +369,7 @@ const placeholderName = computed(() => {
             {{ kindLabel(resource.kind) }}
           </span>
 
-          <div class="ml-auto flex items-center gap-3 font-mono text-[10.5px] text-fg-subtle">
+          <div class="ml-auto hidden items-center gap-3 font-mono text-[10.5px] text-fg-subtle sm:flex">
             <span>{{ resolutionText }}</span>
             <i class="h-2.5 w-px bg-soft-strong" />
             <span>{{ info ? info.fps.toFixed(2) : '—' }} fps</span>
@@ -380,10 +380,10 @@ const placeholderName = computed(() => {
           </div>
         </header>
 
-        <div class="flex min-h-0 flex-1">
+        <div class="flex min-h-0 flex-1 max-sm:flex-col max-sm:overflow-y-auto">
           <!-- 播放区 -->
-          <div class="flex min-w-0 flex-1 flex-col">
-            <div class="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden bg-black p-4">
+          <div class="flex min-w-0 flex-1 flex-col max-sm:flex-none">
+            <div class="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden bg-black p-4 max-sm:h-[34vh] max-sm:flex-none max-sm:p-0">
               <video
                 ref="video"
                 :src="resource.url"
@@ -551,7 +551,7 @@ const placeholderName = computed(() => {
           </div>
 
           <!-- 操作面板 -->
-          <aside class="flex w-[358px] shrink-0 flex-col border-l border-line bg-canvas/70">
+          <aside class="flex w-[358px] shrink-0 flex-col border-l border-line bg-canvas/70 max-sm:w-full max-sm:border-l-0 max-sm:border-t">
             <div class="flex shrink-0 gap-0.5 border-b border-line p-2">
               <button
                 v-for="t in tabs"
@@ -565,7 +565,7 @@ const placeholderName = computed(() => {
               </button>
             </div>
 
-            <div class="min-h-0 flex-1 overflow-y-auto p-3.5">
+            <div class="min-h-0 flex-1 overflow-y-auto p-3.5 max-sm:flex-none max-sm:overflow-visible">
               <!-- 范围类操作共用入出点 -->
               <template v-if="tab !== 'frame'">
                 <div class="rounded-lg border border-line bg-panel/50 p-3">

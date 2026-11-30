@@ -2,8 +2,8 @@
 import { computed } from 'vue'
 import { SHOT_TYPE_META, type Shot } from '../lib/types'
 
-const props = defineProps<{ shot: Shot }>()
-defineEmits<{ open: [] }>()
+const props = defineProps<{ shot: Shot; first?: boolean; last?: boolean }>()
+defineEmits<{ open: []; move: [delta: number] }>()
 
 const primary = computed(() => props.shot.takes.find((t) => t.isPrimary) ?? null)
 const badge = computed(() => {
@@ -89,5 +89,31 @@ const dots = computed(() => props.shot.takes.slice(0, 8))
         </div>
       </div>
     </button>
+
+    <!-- 触屏没有拖拽，给出显式的上移 / 下移；桌面端仍用拖拽，这里藏掉 -->
+    <div class="flex items-center gap-1.5 border-t border-line px-2.5 py-1.5 md:hidden">
+      <button
+        type="button"
+        :disabled="first"
+        class="inline-flex h-[28px] flex-1 items-center justify-center gap-1 rounded-md border border-line text-[11.5px] text-fg-body transition active:bg-soft disabled:cursor-not-allowed disabled:text-fg-faint"
+        @click="$emit('move', -1)"
+      >
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 19V5M6 11l6-6 6 6" />
+        </svg>
+        上移
+      </button>
+      <button
+        type="button"
+        :disabled="last"
+        class="inline-flex h-[28px] flex-1 items-center justify-center gap-1 rounded-md border border-line text-[11.5px] text-fg-body transition active:bg-soft disabled:cursor-not-allowed disabled:text-fg-faint"
+        @click="$emit('move', 1)"
+      >
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 5v14M6 13l6 6 6-6" />
+        </svg>
+        下移
+      </button>
+    </div>
   </article>
 </template>

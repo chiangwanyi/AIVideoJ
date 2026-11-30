@@ -106,10 +106,14 @@ func spaHandler(root string) (http.Handler, bool) {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/" {
 			if _, err := os.Stat(filepath.Join(root, filepath.Clean(r.URL.Path))); err == nil {
+				// 构建产物文件名带 hash，内容一变文件名就变，可以放心长缓存
+				w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
 				fs.ServeHTTP(w, r)
 				return
 			}
 		}
+		// index.html 必须每次回源校验：否则重新构建后，手机浏览器还在用旧页面去请求旧 hash
+		w.Header().Set("Cache-Control", "no-cache")
 		http.ServeFile(w, r, index)
 	}), true
 }

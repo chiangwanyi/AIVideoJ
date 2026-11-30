@@ -194,8 +194,9 @@ async function submitText(payload: { name: string; content: string }) {
 
 <template>
   <div>
-    <div class="flex items-start gap-3">
-      <div class="min-w-0">
+    <!-- 窄屏标题与操作按钮分两行，标题区不再被两个按钮压成窄列 -->
+    <div class="flex flex-wrap items-start gap-x-3 gap-y-2.5">
+      <div class="min-w-0 flex-1 max-sm:basis-full">
         <h2 class="text-[15px] font-semibold tracking-tight text-fg">资源</h2>
         <p class="mt-0.5 text-[11.5px] text-fg-subtle">
           {{ kindsText }}，文件落在该项目的资源目录里
@@ -205,7 +206,9 @@ async function submitText(payload: { name: string; content: string }) {
           </template>
         </p>
       </div>
-      <div class="ml-auto flex shrink-0 gap-2">
+      <div
+        class="ml-auto flex shrink-0 gap-2 max-sm:ml-0 max-sm:w-full max-sm:[&>*]:flex-1 max-sm:[&>*]:justify-center"
+      >
         <button
           type="button"
           class="inline-flex h-[30px] items-center gap-1.5 rounded-lg border border-line bg-raised/60 px-3 text-[12.5px] text-fg transition hover:bg-raised"

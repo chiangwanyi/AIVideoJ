@@ -127,7 +127,7 @@ function submit() {
     <Transition name="fade">
       <div
         v-if="open"
-        class="fixed left-1/2 top-1/2 z-50 max-h-[90vh] w-[min(520px,94vw)] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-xl border border-line bg-panel shadow-[0_30px_80px_-20px_rgba(0,0,0,.95)]"
+        class="fixed left-1/2 top-1/2 z-50 max-h-[90dvh] w-[min(520px,94vw)] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-xl border border-line bg-panel shadow-[0_30px_80px_-20px_rgba(0,0,0,.95)] max-sm:top-[4vh] max-sm:translate-y-0"
         role="dialog"
         aria-modal="true"
         @keydown.esc="emit('close')"

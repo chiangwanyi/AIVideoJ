@@ -75,21 +75,22 @@ const PENDING_DESC: Record<string, string> = {
 <template>
   <div class="min-h-full">
     <header class="sticky top-0 z-20 border-b border-line bg-canvas/85 backdrop-blur-md">
-      <div class="flex h-[52px] items-center gap-4 px-5">
-        <a href="#/" class="flex items-center gap-2.5">
+      <div class="flex h-[52px] items-center gap-3 px-4 sm:gap-4 sm:px-5">
+        <a href="#/" class="flex shrink-0 items-center gap-2.5">
           <div
             class="grid size-[26px] place-items-center rounded-lg bg-gradient-to-br from-violet-500 to-cyan-400 text-[10px] font-extrabold tracking-tighter text-zinc-950"
           >
             AI
           </div>
-          <span class="text-[13px] font-semibold tracking-wide text-fg">AIVideoJ</span>
+          <span class="hidden text-[13px] font-semibold tracking-wide text-fg sm:inline">AIVideoJ</span>
         </a>
+        <!-- 窄屏只留「项目名 / 当前页」，把「项目」这一级省掉，否则面包屑会把标题挤成省略号 -->
         <nav class="flex min-w-0 items-center gap-1.5 text-[12.5px] text-fg-subtle">
-          <a href="#/" class="shrink-0 transition hover:text-fg-body">项目</a>
-          <span>/</span>
-          <span class="max-w-[240px] truncate text-fg">{{ project?.name ?? '…' }}</span>
-          <span>/</span>
-          <span class="shrink-0 text-fg-muted">{{ currentLabel }}</span>
+          <a href="#/" class="hidden shrink-0 transition hover:text-fg-body sm:inline">项目</a>
+          <span class="hidden sm:inline">/</span>
+          <span class="min-w-0 max-w-[40vw] truncate text-fg sm:max-w-[240px]">{{ project?.name ?? '…' }}</span>
+          <span class="shrink-0">/</span>
+          <span class="shrink-0 whitespace-nowrap text-fg-muted">{{ currentLabel }}</span>
         </nav>
         <div class="ml-auto flex items-center gap-2.5">
           <a
@@ -116,12 +117,14 @@ const PENDING_DESC: Record<string, string> = {
       </div>
     </header>
 
-    <main class="px-5 pb-20 pt-5 lg:px-8">
+    <main class="px-4 pb-20 pt-4 sm:px-5 sm:pt-5 lg:px-8">
       <div v-if="project" class="flex flex-col gap-5 md:flex-row md:gap-7">
         <!-- 项目内导航。窄屏退化成横向滚动条，别把子模块藏起来 -->
         <aside class="w-full shrink-0 md:w-[152px]">
           <p class="mb-2 hidden px-2 text-[10px] uppercase tracking-[0.12em] text-fg-subtle md:block">项目内</p>
-          <nav class="flex gap-1 overflow-x-auto pb-1 md:flex-col md:overflow-visible md:pb-0">
+          <nav
+            class="no-scrollbar scroll-fade-x -mx-4 flex gap-1 overflow-x-auto px-4 pb-1 md:mx-0 md:flex-col md:overflow-visible md:px-0 md:pb-0"
+          >
             <template v-for="item in NAV" :key="item.key">
               <a
                 v-if="!item.pending"
@@ -147,9 +150,10 @@ const PENDING_DESC: Record<string, string> = {
                 </svg>
                 {{ item.label }}
               </a>
+              <!-- 待实现的子模块在窄屏不占导航行：点了只有占位页，白占横向空间 -->
               <span
                 v-else
-                class="flex shrink-0 cursor-not-allowed items-center gap-2 rounded-lg px-2 py-[7px] text-[12.5px] text-fg-subtle"
+                class="flex shrink-0 cursor-not-allowed items-center gap-2 rounded-lg px-2 py-[7px] text-[12.5px] text-fg-subtle max-md:hidden"
                 :title="`${PENDING_DESC[item.key]}（待实现）`"
               >
                 <svg

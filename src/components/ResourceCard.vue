@@ -104,7 +104,7 @@ const extLabel = computed(() => props.resource.ext.replace('.', '').toUpperCase(
       <button
         v-if="resource.kind === 'video' && editable !== false"
         type="button"
-        class="absolute right-9 top-2 grid size-6 place-items-center rounded-md border border-white/15 bg-black/55 text-white/75 opacity-0 backdrop-blur-sm transition hover:bg-violet-600/90 hover:text-white focus-visible:opacity-100 group-hover:opacity-100"
+        class="hover-only absolute right-9 top-2 grid size-6 place-items-center rounded-md border border-white/15 bg-black/55 text-white/75 opacity-0 backdrop-blur-sm transition hover:bg-violet-600/90 hover:text-white focus-visible:opacity-100 group-hover:opacity-100"
         aria-label="编辑视频（时间轴）"
         title="编辑：截取 / 抽帧 / 提音频"
         @click.stop="emit('edit')"
@@ -116,7 +116,7 @@ const extLabel = computed(() => props.resource.ext.replace('.', '').toUpperCase(
 
       <button
         type="button"
-        class="absolute right-2 top-2 grid size-6 place-items-center rounded-md border border-white/15 bg-black/55 text-white/75 opacity-0 backdrop-blur-sm transition hover:bg-rose-600/85 hover:text-white focus-visible:opacity-100 group-hover:opacity-100"
+        class="hover-only absolute right-2 top-2 grid size-6 place-items-center rounded-md border border-white/15 bg-black/55 text-white/75 opacity-0 backdrop-blur-sm transition hover:bg-rose-600/85 hover:text-white focus-visible:opacity-100 group-hover:opacity-100"
         aria-label="删除资源"
         @click.stop="emit('remove')"
       >
