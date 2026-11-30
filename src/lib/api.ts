@@ -2,8 +2,12 @@ import type {
   Capabilities,
   ComfyConfig,
   ComfyConfigResult,
+  ComfyImage,
   ComfyStats,
   ComfyStatus,
+  ComfyT2IInput,
+  ComfyT2IMeta,
+  ComfyT2IStatus,
   CreateProjectInput,
   EditJob,
   LlmCall,
@@ -303,6 +307,28 @@ export const api = {
 
   comfyStats(): Promise<ComfyStats> {
     return request<ComfyStats>('/api/comfy/stats')
+  },
+
+  /* ---------- ComfyUI 文生图 ---------- */
+
+  comfyT2IMeta(): Promise<ComfyT2IMeta> {
+    return request<ComfyT2IMeta>('/api/comfy/t2i/meta')
+  },
+
+  comfyT2IGenerate(input: ComfyT2IInput): Promise<{ promptId: string; seed: number }> {
+    return request<{ promptId: string; seed: number }>('/api/comfy/t2i', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    })
+  },
+
+  /** 轮询一次任务状态；完成时后端已经把图下载并落库 */
+  comfyT2IStatus(promptId: string): Promise<ComfyT2IStatus> {
+    return request<ComfyT2IStatus>(`/api/comfy/t2i/${encodeURIComponent(promptId)}`)
+  },
+
+  listComfyImages(limit = 40): Promise<{ items: ComfyImage[] }> {
+    return request<{ items: ComfyImage[] }>(`/api/comfy/images?limit=${limit}`)
   },
 
   /* ---------- 技能（skills/<id>/SKILL.md） ---------- */

@@ -175,6 +175,25 @@ func migrate(db *sql.DB) error {
 			port       INTEGER NOT NULL DEFAULT 8188,
 			updated_at TEXT    NOT NULL
 		)`,
+		// 文生图产物：图本体落在 data/comfy/，这张表只存元数据和文件名。
+		// 不依赖 ComfyUI 的 /history —— 它只在内存里，ComfyUI 一重启历史就没了。
+		`CREATE TABLE IF NOT EXISTS comfy_images (
+			id              INTEGER PRIMARY KEY AUTOINCREMENT,
+			prompt_id       TEXT    NOT NULL DEFAULT '',
+			prompt          TEXT    NOT NULL DEFAULT '',
+			negative_prompt TEXT    NOT NULL DEFAULT '',
+			seed            INTEGER NOT NULL DEFAULT 0,
+			width           INTEGER NOT NULL DEFAULT 0,
+			height          INTEGER NOT NULL DEFAULT 0,
+			aspect_ratio    TEXT    NOT NULL DEFAULT '',
+			megapixels      REAL    NOT NULL DEFAULT 1,
+			enhance_prompt  INTEGER NOT NULL DEFAULT 0,
+			elapsed_ms      INTEGER NOT NULL DEFAULT 0,
+			file            TEXT    NOT NULL,
+			created_at      TEXT    NOT NULL
+		)`,
+		`CREATE INDEX IF NOT EXISTS idx_comfy_images_created ON comfy_images(id DESC)`,
+		`CREATE INDEX IF NOT EXISTS idx_comfy_images_prompt ON comfy_images(prompt_id)`,
 	}
 	for _, s := range stmts {
 		if _, err := db.Exec(s); err != nil {

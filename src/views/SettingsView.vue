@@ -2,6 +2,7 @@
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import ConfirmDialog from '../components/ConfirmDialog.vue'
 import ComfyPanel from '../components/ComfyPanel.vue'
+import ComfyT2IPanel from '../components/ComfyT2IPanel.vue'
 import LlmCallLog from '../components/LlmCallLog.vue'
 import LlmConfigDialog from '../components/LlmConfigDialog.vue'
 import LlmUsagePanel from '../components/LlmUsagePanel.vue'
@@ -31,6 +32,14 @@ const LLM_TABS: { key: LlmTab; label: string }[] = [
   { key: 'configs', label: '接入配置' },
   { key: 'calls', label: '调用日志' },
   { key: 'usage', label: '用量统计' },
+]
+
+/** ComfyUI 分区两个子页签：进程与监控 / 文生图工作流 */
+type ComfyTab = 'process' | 't2i'
+const comfyTab = ref<ComfyTab>('process')
+const COMFY_TABS: { key: ComfyTab; label: string }[] = [
+  { key: 'process', label: '进程与监控' },
+  { key: 't2i', label: '文生图' },
 ]
 
 async function load() {
@@ -475,7 +484,21 @@ const plans = {
 
       <!-- ComfyUI -->
       <section v-else-if="section === 'comfyui'">
-        <ComfyPanel />
+        <div class="mb-3 flex w-fit items-center gap-1 rounded-lg border border-line bg-panel/40 p-0.5">
+          <button
+            v-for="t in COMFY_TABS"
+            :key="t.key"
+            type="button"
+            class="h-[26px] rounded-md px-2.5 text-[11.5px] transition"
+            :class="comfyTab === t.key ? 'bg-raised text-fg' : 'text-fg-subtle hover:text-fg-body'"
+            @click="comfyTab = t.key"
+          >
+            {{ t.label }}
+          </button>
+        </div>
+
+        <ComfyT2IPanel v-if="comfyTab === 't2i'" />
+        <ComfyPanel v-else />
       </section>
 
       <!-- 通用配置 -->

@@ -5,6 +5,7 @@
 package api
 
 import (
+	"aivideoj/server/internal/comfy"
 	"aivideoj/server/internal/hostwin"
 	"aivideoj/server/internal/skill"
 	"aivideoj/server/internal/store"
@@ -21,6 +22,10 @@ type Server struct {
 	skills    *skill.Registry
 	comfyCfg  *store.ComfyStore
 	comfy     *hostwin.Manager
+
+	// 出图：comfyClient 负责找 ComfyUI 地址，comfyT2I 负责工作流与产物落盘。
+	comfyClient *comfy.Client
+	comfyT2I    *comfy.Service
 
 	jobs  *jobStore  // ffmpeg 编辑任务（内存态，过期即清）
 	tasks *taskStore // 早期演示用的内存任务，等 ComfyUI 接入后删除
@@ -39,6 +44,10 @@ type Options struct {
 	LLMCalls  *store.LlmCallStore
 	Skills    *skill.Registry
 	Comfy     *store.ComfyStore
+	// ComfyImages 是文生图产物记录；ComfyDir 是图本体落盘目录（通常 <data>/comfy）。
+	// 两者都为空时出图相关接口直接报「未初始化」，进程控制不受影响。
+	ComfyImages *store.ComfyImageStore
+	ComfyDir    string
 	// LogDir 服务端日志目录，ComfyUI 的启动输出落在 <LogDir>/comfyui.log。
 	// 空表示不落盘。放在数据库同级的 logs/ 下，跟 data/ 一起被忽略。
 	LogDir string
@@ -52,17 +61,23 @@ func New(o Options) *Server {
 	if skills == nil {
 		skills = skill.NewRegistry(nil)
 	}
-	return &Server{
-		projects:  o.Projects,
-		resources: o.Resources,
-		shots:     o.Shots,
-		llm:       o.LLM,
-		llmCalls:  o.LLMCalls,
-		skills:    skills,
-		comfyCfg:  o.Comfy,
-		comfy:     hostwin.NewManager(o.LogDir),
-		jobs:      newJobStore(),
-		tasks:     newTaskStore(),
-		auth:      newPasscode(o.Passcode),
+	client := comfy.NewClient()
+	s := &Server{
+		comfyClient: client,
+		projects:    o.Projects,
+		resources:   o.Resources,
+		shots:       o.Shots,
+		llm:         o.LLM,
+		llmCalls:    o.LLMCalls,
+		skills:      skills,
+		comfyCfg:    o.Comfy,
+		comfy:       hostwin.NewManager(o.LogDir),
+		jobs:        newJobStore(),
+		tasks:       newTaskStore(),
+		auth:        newPasscode(o.Passcode),
 	}
+	if o.ComfyImages != nil {
+		s.comfyT2I = comfy.NewService(client, o.ComfyImages, o.ComfyDir)
+	}
+	return s
 }

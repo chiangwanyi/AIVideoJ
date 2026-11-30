@@ -383,3 +383,55 @@ export interface ComfyConfigResult {
   config: ComfyConfig
   env: ComfyEnv
 }
+
+/* ---------- ComfyUI 文生图（Qwen-Image 2.1 Turbo） ---------- */
+
+/** 文生图可调项与能力探测结果 */
+export interface ComfyT2IMeta {
+  reachable: boolean
+  url?: string
+  reason?: string
+  /** 画幅选项来自 ComfyUI 的 ResolutionSelector 节点，连不上时是兜底列表 */
+  aspects: string[]
+  defaults: {
+    aspectRatio: string
+    megapixels: number
+  }
+}
+
+export interface ComfyT2IInput {
+  prompt: string
+  negativePrompt: string
+  aspectRatio: string
+  megapixels: number
+  seed: number
+  /** 打开后先让模型把中文描述改写成英文长段落再出图 */
+  enhancePrompt: boolean
+}
+
+/** 一张已落盘的出图。file 不对外暴露，图片走 /api/comfy/images/<id>/file */
+export interface ComfyImage {
+  id: number
+  promptId: string
+  prompt: string
+  negativePrompt: string
+  seed: number
+  width: number
+  height: number
+  aspectRatio: string
+  megapixels: number
+  enhancePrompt: boolean
+  elapsedMs: number
+  createdAt: string
+}
+
+export type ComfyT2IState = 'queued' | 'running' | 'done' | 'failed' | 'unknown'
+
+export interface ComfyT2IStatus {
+  state: ComfyT2IState
+  /** queued 时前面还有几个任务 */
+  position?: number
+  elapsedMs: number
+  error?: string
+  images: ComfyImage[]
+}

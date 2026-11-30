@@ -89,6 +89,13 @@ func (s *Server) routes(distDirs []string) *http.ServeMux {
 	mux.HandleFunc("POST /api/comfy/stop", s.comfyStop)
 	mux.HandleFunc("POST /api/comfy/restart", s.comfyRestart)
 
+	// 文生图（Qwen-Image 2.1 Turbo）：提交工作流 / 轮询 / 历史图
+	mux.HandleFunc("GET /api/comfy/t2i/meta", s.comfyT2IMeta)
+	mux.HandleFunc("POST /api/comfy/t2i", s.comfyT2IGenerate)
+	mux.HandleFunc("GET /api/comfy/t2i/{pid}", s.comfyT2IStatus)
+	mux.HandleFunc("GET /api/comfy/images", s.comfyImages)
+	mux.HandleFunc("GET /api/comfy/images/{id}/file", s.comfyImageFile)
+
 	// 生产模式下（前端已 build）由 Go 直接托管 dist；开发时前端走 Vite dev server。
 	// 从项目根跑服务时是 ../dist，编译后在别处跑则可能是同级的 dist。
 	for _, dir := range distDirs {

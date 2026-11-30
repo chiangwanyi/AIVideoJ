@@ -104,15 +104,17 @@ func Start(cfg Config) (*App, error) {
 	resources := store.NewResourceStore(db, resDir)
 
 	handler := api.New(api.Options{
-		Projects:  store.NewProjectStore(db),
-		Resources: resources,
-		Shots:     store.NewShotStore(db, resources),
-		LLM:       store.NewLlmStore(db),
-		LLMCalls:  store.NewLlmCallStore(db),
-		Skills:    skills,
-		Comfy:     store.NewComfyStore(db),
-		LogDir:    filepath.Join(filepath.Dir(cfg.DBPath), "logs"),
-		Passcode:  cfg.Passcode,
+		Projects:    store.NewProjectStore(db),
+		Resources:   resources,
+		Shots:       store.NewShotStore(db, resources),
+		LLM:         store.NewLlmStore(db),
+		LLMCalls:    store.NewLlmCallStore(db),
+		Skills:      skills,
+		Comfy:       store.NewComfyStore(db),
+		ComfyImages: store.NewComfyImageStore(db),
+		ComfyDir:    filepath.Join(filepath.Dir(cfg.DBPath), "comfy"),
+		LogDir:      filepath.Join(filepath.Dir(cfg.DBPath), "logs"),
+		Passcode:    cfg.Passcode,
 	}).Handler(cfg.DistDirs)
 
 	if strings.TrimSpace(cfg.Passcode) != "" {
