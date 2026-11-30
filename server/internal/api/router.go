@@ -74,6 +74,15 @@ func (s *Server) routes(distDirs []string) *http.ServeMux {
 	mux.HandleFunc("GET /api/skills/{sid}", s.getSkill)
 	mux.HandleFunc("POST /api/skills/{sid}/run", s.runSkill)
 
+	// 本地 ComfyUI（跑在 Windows 侧）：配置 / 进程控制 / 资源监控
+	mux.HandleFunc("GET /api/comfy/config", s.getComfyConfig)
+	mux.HandleFunc("PUT /api/comfy/config", s.updateComfyConfig)
+	mux.HandleFunc("GET /api/comfy/status", s.comfyStatus)
+	mux.HandleFunc("GET /api/comfy/stats", s.comfyStats)
+	mux.HandleFunc("POST /api/comfy/start", s.comfyStart)
+	mux.HandleFunc("POST /api/comfy/stop", s.comfyStop)
+	mux.HandleFunc("POST /api/comfy/restart", s.comfyRestart)
+
 	// 生产模式下（前端已 build）由 Go 直接托管 dist；开发时前端走 Vite dev server。
 	// 从项目根跑服务时是 ../dist，编译后在别处跑则可能是同级的 dist。
 	for _, dir := range distDirs {

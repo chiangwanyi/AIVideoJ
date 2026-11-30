@@ -5,6 +5,7 @@
 package api
 
 import (
+	"aivideoj/server/internal/hostwin"
 	"aivideoj/server/internal/skill"
 	"aivideoj/server/internal/store"
 )
@@ -18,6 +19,8 @@ type Server struct {
 	llm       *store.LlmStore
 	llmCalls  *store.LlmCallStore
 	skills    *skill.Registry
+	comfyCfg  *store.ComfyStore
+	comfy     *hostwin.Manager
 
 	jobs  *jobStore  // ffmpeg 编辑任务（内存态，过期即清）
 	tasks *taskStore // 早期演示用的内存任务，等 ComfyUI 接入后删除
@@ -32,6 +35,10 @@ type Options struct {
 	LLM       *store.LlmStore
 	LLMCalls  *store.LlmCallStore
 	Skills    *skill.Registry
+	Comfy     *store.ComfyStore
+	// LogDir 服务端日志目录，ComfyUI 的启动输出落在 <LogDir>/comfyui.log。
+	// 空表示不落盘。放在数据库同级的 logs/ 下，跟 data/ 一起被忽略。
+	LogDir string
 }
 
 func New(o Options) *Server {
@@ -46,6 +53,8 @@ func New(o Options) *Server {
 		llm:       o.LLM,
 		llmCalls:  o.LLMCalls,
 		skills:    skills,
+		comfyCfg:  o.Comfy,
+		comfy:     hostwin.NewManager(o.LogDir),
 		jobs:      newJobStore(),
 		tasks:     newTaskStore(),
 	}

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import ConfirmDialog from '../components/ConfirmDialog.vue'
+import ComfyPanel from '../components/ComfyPanel.vue'
 import LlmCallLog from '../components/LlmCallLog.vue'
 import LlmConfigDialog from '../components/LlmConfigDialog.vue'
 import LlmUsagePanel from '../components/LlmUsagePanel.vue'
@@ -206,11 +207,6 @@ async function toggleSkill(s: Skill) {
 
 /* ---------- 占位分区的规划条目 ---------- */
 const plans = {
-  comfyui: [
-    { name: '服务地址', note: '局域网或远程 ComfyUI 地址，例如 http://127.0.0.1:8188' },
-    { name: '工作流模板', note: 'API JSON 导入、字段映射与默认参数' },
-    { name: '连通性测试', note: '向 /system_stats 发一次请求，失败时带回上游原话' },
-  ],
   general: [
     { name: '外观', note: '主题与界面密度' },
     { name: '默认生成参数', note: '分辨率、帧率、时长，新建分镜时作为初值' },
@@ -479,21 +475,7 @@ const plans = {
 
       <!-- ComfyUI -->
       <section v-else-if="section === 'comfyui'">
-        <p class="flex items-baseline gap-2 text-[12px] leading-relaxed text-fg-subtle">
-          <span class="shrink-0 rounded bg-amber-500/15 px-1.5 py-px text-[10px] text-warning">待接入</span>
-          生成链路的目标服务。地址可填本机或局域网内的另一台机器。当前只有早期内存任务，
-          还没有真正的 /prompt 调用。
-        </p>
-        <ul class="mt-4 space-y-2.5">
-          <li
-            v-for="p in plans.comfyui"
-            :key="p.name"
-            class="rounded-xl border border-dashed border-line bg-panel/25 px-4 py-3"
-          >
-            <p class="text-[12.5px] font-medium text-fg-body">{{ p.name }}</p>
-            <p class="mt-0.5 text-[11.5px] leading-relaxed text-fg-subtle">{{ p.note }}</p>
-          </li>
-        </ul>
+        <ComfyPanel />
       </section>
 
       <!-- 通用配置 -->

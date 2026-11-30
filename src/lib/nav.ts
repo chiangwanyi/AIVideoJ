@@ -16,7 +16,7 @@ export const SETTINGS_SECTIONS = [
   {
     key: 'comfyui',
     label: 'ComfyUI',
-    description: '生成服务地址与工作流',
+    description: '本地进程启停与资源监控',
     icon: 'M12 3l8 4.5-8 4.5-8-4.5L12 3zM4 12l8 4.5 8-4.5M4 16.5L12 21l8-4.5',
   },
   {
@@ -75,6 +75,6 @@ export const WORKBENCH_NAV: WorkbenchNavItem[] = [
     label: s.label,
     href: settingsHref(s.key),
     icon: s.icon,
-    pending: s.key !== 'llm',
+    pending: s.key === 'general',
   })),
 ]

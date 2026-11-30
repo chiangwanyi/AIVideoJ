@@ -50,7 +50,8 @@ AIVideoJ/                   # ← npm/pnpm 项目根，依赖装在根 node_modu
 │   │   ├── LlmConfigDialog.vue  # 接入 / 编辑大模型配置（服务商预设 + 表单校验）
 │   │   ├── LlmCallLog.vue       # 调用日志（按类型 / 结果筛选、分页、清空）
 │   │   ├── LlmUsagePanel.vue    # 用量统计（指标卡 / 每日趋势 / 按模型分布）
-│   │   └── ConfirmDialog.vue    # 二次确认
+│   │   ├── ConfirmDialog.vue    # 二次确认
+│   │   └── ComfyPanel.vue       # ComfyUI 分区：进程启停 / 启动配置 / Windows 内存显存监控
 │   ├── lib/
 │   │   ├── api.ts               # 后端请求封装（含 XHR 上传进度）
 │   │   ├── types.ts             # Project / Resource 等类型
@@ -91,6 +92,7 @@ AIVideoJ/                   # ← npm/pnpm 项目根，依赖装在根 node_modu
         │   ├── llm.go          # 模型配置 CRUD / 启用切换 / 连通性测试
         │   ├── llm_calls.go    # 调用日志写入 / 分页查询 / 用量聚合
         │   ├── skill.go        # 技能列表 / 正文 / 按 SKILL.md 跑一次模型
+        │   ├── comfy.go        # 本地 ComfyUI：配置 / 启停 / Windows 资源监控接口
         │   ├── caps.go         # 能力探测
         │   └── videos.go       # 早期内存任务演示（待被 ComfyUI 链路替换）
         ├── store/              # SQLite 持久层，只有这一层写 SQL
@@ -98,16 +100,21 @@ AIVideoJ/                   # ← npm/pnpm 项目根，依赖装在根 node_modu
         │   ├── project.go      # Project 模型与增删改查
         │   ├── resource.go     # Resource 模型 + 扩展名白名单 + 资源目录约定
         │   ├── shot.go         # Shot / Take 模型 + 排序 / 主版本约束
-        │   └── llm.go          # LlmConfig 模型（全局配置，单条生效）
+        │   ├── llm.go          # LlmConfig 模型（全局配置，单条生效）
+        │   └── comfy.go        # ComfyUI 启动配置（单行表，存 Windows 路径）
         ├── media/              # ffprobe 元数据探测 + ffmpeg 调用（进度解析、错误提取）
         │   └── media.go
+        ├── hostwin/            # WSL → Windows 桥接：找系统工具、路径翻译、进程启停、内存/显存
+        │   ├── hostwin.go      # interop 探测 / Windows 工具定位 / 盘符路径翻译
+        │   ├── comfy.go        # ComfyUI 进程管理（按端口认定运行态，无状态）
+        │   └── stats.go        # Windows 物理内存（PowerShell）+ 显存（nvidia-smi），2s 缓存
         ├── skill/              # 扫描 skills/、解析 SKILL.md frontmatter（无第三方依赖）
         │   └── skill.go
         └── id/                 # 短随机标识（文件名后缀、任务 ID）
             └── id.go
 ```
 
-分层是一条直线：`cmd → app → api → store`，`api → media`、`store → id`，没有反向依赖。
+分层是一条直线：`cmd → app → api → store`，`api → media`、`api → hostwin`、`store → id`，没有反向依赖。
 规矩只有一条——`api` 里不写 SQL，`store` 里不碰 HTTP。
 
 ## 数据
@@ -162,6 +169,21 @@ SQLite 文件默认在 `data/aivideoj.db`（可用 `AIVIDEOJ_DB` 覆盖）。`pn
 - **统计口径固定在后端**：只算最近 N 天、**排除 `kind=test`**（连通性测试是诊断行为，不该污染用量），按本地时区补零出每日序列。前端只画图，不二次聚合。
 - **`config_id` 是快照不是外键**：配置删了，历史记录照样在，`configName` 还能读。
 - 服务端同时打一行结构化日志：`[llm] kind=skill source=translate cfg=1 model=... status=ok http=200 latency=1234ms tokens=120+30`，跑在终端里能直接跟着看。
+
+## 本地 ComfyUI（进程与资源）
+
+首页左侧边栏「ComfyUI」（`#/settings/comfyui`）。生成链路还没接，这个分区先解决两件更底层的事：**ComfyUI 进程由谁管**、**显卡和内存还剩多少**。
+
+前提是这套组合：后端跑在 **WSL**，ComfyUI 装在同一台机器的 **Windows** 上。两边靠 WSL interop（在 WSL 里直接执行 Windows 的 `.exe`）打通，不往仓库里塞 Windows 专用二进制，也不用 WMI/Win32 API。
+
+- **配置**（`comfy_config` 单行表）：Python 解释器、ComfyUI 目录、入口文件、附加参数、端口。路径填 **Windows 路径**（`D:\ComfyUI\...`），后端翻译成 `/mnt/d/...` 再执行。便携版解释器（`python_embeded`）自动补 `-s`，不然会把用户 site-packages 混进来。
+- **运行态认定是"端口上谁在监听"**，不记自己启动的 PID。好处：后端重启后照样认得上一次拉起的 ComfyUI，用户手动启动的也能接管。
+- **启动**：`exec` 直接跑 Windows 的 `python.exe`（cwd 设为 ComfyUI 目录），输出写到日志文件；等到端口真正监听才返回（这台的实测冷启动 71s，上限给到 180s），进程中途退出会带着日志尾巴直接报错。
+- **停止 / 重启**：`taskkill /PID <pid> /T /F` 连子进程一起收掉，再等端口释放。ComfyUI 在 Windows 上没有优雅退出的钩子，发信号等于白等。
+- **监控**：物理内存查 `Win32_OperatingSystem`（shell 出一次 PowerShell，约 0.3~1s），显存走 `nvidia-smi`（WSL 自带那份报的是整块卡的占用，含 Windows 侧进程，正是要看的数）。服务端 2s 缓存，前端 3s 轮询、页面隐藏时暂停。
+- **不可用时给原因，不给按钮**：非 WSL、`/proc/version` 里没有 microsoft、盘符没挂载、interop 被关，一律 `supported=false` + 具体原因（`hostwin.Detect()`）。
+- **注意**：ComfyUI 默认只监听 `127.0.0.1`，WSL 侧访问不到。附加参数里要加 `--listen 0.0.0.0`，之后从 WSL 走 **Windows 网关地址**访问（不是 localhost）：本机实测 `http://172.19.128.1:8188/system_stats` 返回 200，Windows 防火墙没拦。代价是同网段也能连上这个端口。
+- **启动日志落盘**：输出写到 `<数据库目录>/logs/comfyui.log`（超过 2MB 自动清空），child 的 stdout 直接指向这个文件而不是管道 —— 后端重启不会把 BrokenPipe 甩给还在跑的 ComfyUI。状态接口返回的是这个文件的末尾 16KB。
 
 ## 启动
 
@@ -285,6 +307,18 @@ curl -X POST http://127.0.0.1:8080/api/projects \
 - 上传是流式的（`MultipartReader` 直接拷到磁盘），不把整个视频读进内存。
 - 删项目会级联删资源记录，并物理清掉 `data/resources/<id>/` 整个目录。
 
+### 本地 ComfyUI
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/api/comfy/config` | 启动配置 + 当前机器能否控制 Windows（`env.supported/reason`） |
+| PUT | `/api/comfy/config` | 整体覆盖五个字段；端口 1-65535 |
+| GET | `/api/comfy/status` | `supported / configured / port / running / pid / process / logTail / lastError`，1.5s 缓存 |
+| GET | `/api/comfy/stats` | Windows 内存 `{totalMB,usedMB,freeMB,percent}` + 每张卡 `{name,totalMB,usedMB,percent,utilPercent,tempC}`，2s 缓存 |
+| POST | `/api/comfy/start` | 等到端口监听才返回，失败响应体是 `{status,error}`（HTTP 400） |
+| POST | `/api/comfy/stop` | 按端口找到进程树 `taskkill /T /F`，等端口释放 |
+| POST | `/api/comfy/restart` | 先停后起；没在跑时等同启动 |
+
 ## 现状
 
 已落地：
@@ -296,7 +330,8 @@ curl -X POST http://127.0.0.1:8080/api/projects \
 4. **视频编辑器** —— 资源卡片上的铅笔图标进入，PR 式时间轴（尺标 / 胶片条 / 播放头 / 可拖入出点 / 逐帧步进 / 范围循环），三条产出：截取片段、抽取单帧、提取音频；
 5. **设置分区** —— 首页左侧边栏里「项目 / 大模型 / ComfyUI / Agent SKILL / 通用配置」并列同级，路由 `#/settings/:section`：
    - **大模型**：配置多条 OpenAI 兼容接入（DeepSeek / 通义 / Kimi / 智谱 / OpenAI / Ollama / 自定义中转），支持连通性测试、切换生效配置、带着旧 key 编辑；
-   - **Agent SKILL** / **ComfyUI** / **通用配置**：目前只有分区与规划条目，后端接口未接。
+   - **ComfyUI**：接管 Windows 上的 ComfyUI 进程（启动 / 重启 / 停止），并实时看 Windows 物理内存与显存；
+   - **通用配置**：目前只有分区与规划条目，后端接口未接。
 
 编辑器的几个约定：
 

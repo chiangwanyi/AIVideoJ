@@ -1,5 +1,9 @@
 import type {
   Capabilities,
+  ComfyConfig,
+  ComfyConfigResult,
+  ComfyStats,
+  ComfyStatus,
   CreateProjectInput,
   EditJob,
   LlmCall,
@@ -265,6 +269,40 @@ export const api = {
 
   llmUsage(days = 14): Promise<LlmUsage> {
     return request<LlmUsage>(`/api/llm/usage?days=${days}`)
+  },
+
+  /* ---------- 本地 ComfyUI（Windows 侧进程 + 资源监控） ---------- */
+
+  getComfyConfig(): Promise<ComfyConfigResult> {
+    return request<ComfyConfigResult>('/api/comfy/config')
+  },
+
+  saveComfyConfig(input: ComfyConfig): Promise<ComfyConfigResult> {
+    return request<ComfyConfigResult>('/api/comfy/config', {
+      method: 'PUT',
+      body: JSON.stringify(input),
+    })
+  },
+
+  comfyStatus(): Promise<ComfyStatus> {
+    return request<ComfyStatus>('/api/comfy/status')
+  },
+
+  /** 启动要等 ComfyUI 真正监听端口才返回，冷启动最长约 90s */
+  comfyStart(): Promise<{ status: ComfyStatus }> {
+    return request<{ status: ComfyStatus }>('/api/comfy/start', { method: 'POST' })
+  },
+
+  comfyStop(): Promise<{ status: ComfyStatus }> {
+    return request<{ status: ComfyStatus }>('/api/comfy/stop', { method: 'POST' })
+  },
+
+  comfyRestart(): Promise<{ status: ComfyStatus }> {
+    return request<{ status: ComfyStatus }>('/api/comfy/restart', { method: 'POST' })
+  },
+
+  comfyStats(): Promise<ComfyStats> {
+    return request<ComfyStats>('/api/comfy/stats')
   },
 
   /* ---------- 技能（skills/<id>/SKILL.md） ---------- */

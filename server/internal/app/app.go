@@ -108,6 +108,8 @@ func Start(cfg Config) (*App, error) {
 		LLM:       store.NewLlmStore(db),
 		LLMCalls:  store.NewLlmCallStore(db),
 		Skills:    skills,
+		Comfy:     store.NewComfyStore(db),
+		LogDir:    filepath.Join(filepath.Dir(cfg.DBPath), "logs"),
 	}).Handler(cfg.DistDirs)
 
 	ln, err := net.Listen("tcp", addr)

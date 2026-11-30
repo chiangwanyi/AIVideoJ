@@ -318,3 +318,68 @@ export interface SkillRunResult {
   promptTokens: number
   totalTokens: number
 }
+
+/* ---------- 本地 ComfyUI（进程控制 + 资源监控） ---------- */
+
+/** 启动配置。路径填 Windows 路径（D:/ComfyUI/...），后端会翻译成 /mnt/d/... 再执行。 */
+export interface ComfyConfig {
+  pythonExe: string
+  dir: string
+  mainPy: string
+  args: string
+  port: number
+  updatedAt?: string
+}
+
+/** 后端（WSL）到 Windows 的互通能力。supported=false 时整块功能不可用。 */
+export interface ComfyEnv {
+  supported: boolean
+  reason?: string
+  windowsDir?: string
+}
+
+export interface ComfyStatus {
+  supported: boolean
+  reason?: string
+  configured: boolean
+  port: number
+  running: boolean
+  pid: number
+  process: string
+  /** 最近一次启动/停止输出的尾巴，出错时靠它定位 */
+  logTail: string
+  lastError: string
+}
+
+export interface ComfyMemory {
+  totalMB: number
+  usedMB: number
+  freeMB: number
+  percent: number
+}
+
+export interface ComfyGpu {
+  index: number
+  name: string
+  totalMB: number
+  usedMB: number
+  freeMB: number
+  percent: number
+  utilPercent: number
+  tempC: number
+}
+
+export interface ComfyStats {
+  supported: boolean
+  reason?: string
+  memory: ComfyMemory | null
+  gpus: ComfyGpu[]
+  memoryError?: string
+  gpuError?: string
+  at?: string
+}
+
+export interface ComfyConfigResult {
+  config: ComfyConfig
+  env: ComfyEnv
+}

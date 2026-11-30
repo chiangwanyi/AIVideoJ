@@ -164,6 +164,17 @@ func migrate(db *sql.DB) error {
 		)`,
 		`CREATE INDEX IF NOT EXISTS idx_llm_calls_created ON llm_calls(created_unix DESC, id DESC)`,
 		`CREATE INDEX IF NOT EXISTS idx_llm_calls_kind ON llm_calls(kind, created_unix DESC)`,
+		// 本地 ComfyUI 的启动配置：全局单条，用 CHECK (id = 1) 把单行写死。
+		// 路径是 Windows 路径（D:\ComfyUI\...），后端在 WSL 里翻译成 /mnt/d/... 再执行。
+		`CREATE TABLE IF NOT EXISTS comfy_config (
+			id         INTEGER PRIMARY KEY CHECK (id = 1),
+			python_exe TEXT    NOT NULL DEFAULT '',
+			comfy_dir  TEXT    NOT NULL DEFAULT '',
+			main_py    TEXT    NOT NULL DEFAULT 'main.py',
+			extra_args TEXT    NOT NULL DEFAULT '',
+			port       INTEGER NOT NULL DEFAULT 8188,
+			updated_at TEXT    NOT NULL
+		)`,
 	}
 	for _, s := range stmts {
 		if _, err := db.Exec(s); err != nil {
